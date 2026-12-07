@@ -16,7 +16,7 @@ export function Logo({
   return (
     <span className={cn("flex items-center gap-3", className)}>
       <Image
-        src="/shellton-logo.png"
+        src="/shellton-logo-3d.webp"
         alt="Shellton Auto Mecânica"
         width={imageSize}
         height={imageSize}

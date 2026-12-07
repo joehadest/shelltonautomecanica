@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { KeyboardDismiss } from "@/components/ui/keyboard-dismiss";
 import styles from "./documentos.module.css";
 
 type DocumentoModalProps = {
@@ -10,6 +11,7 @@ type DocumentoModalProps = {
   onClose: () => void;
   title: string;
   description?: string;
+  eyebrow?: string;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
@@ -21,6 +23,7 @@ export function DocumentoModal({
   onClose,
   title,
   description,
+  eyebrow = "Documentos da oficina",
   children,
   footer,
   wide,
@@ -87,10 +90,12 @@ export function DocumentoModal({
       <div className={styles.modalFrame}>
         <header className={styles.modalHeader}>
           <div>
-            <p className={styles.eyebrow}>Documentos da oficina</p>
+            <p className={styles.eyebrow}>{eyebrow}</p>
             <h2 id={titleId}>{title}</h2>
             {description && <p id={descriptionId}>{description}</p>}
           </div>
+          <div className="flex shrink-0 items-center gap-2">
+          <KeyboardDismiss />
           <button
             type="button"
             onClick={onClose}
@@ -99,6 +104,7 @@ export function DocumentoModal({
           >
             <X size={20} />
           </button>
+          </div>
         </header>
         <div className={styles.modalBody}>{children}</div>
         {footer && <footer className={styles.modalFooter}>{footer}</footer>}

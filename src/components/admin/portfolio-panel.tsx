@@ -245,6 +245,7 @@ export function PortfolioPanel() {
                 <Input
                   id="ordem"
                   type="number"
+                inputMode="numeric"
                   min={1}
                   value={form.ordem}
                   onChange={(e) =>

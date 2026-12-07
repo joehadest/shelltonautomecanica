@@ -187,6 +187,8 @@ export function EmpresaConfigCard() {
               <Label htmlFor="emp-razao">Razão social</Label>
               <Input
                 id="emp-razao"
+                autoComplete="organization"
+                enterKeyHint="next"
                 value={draft.razao_social}
                 onChange={(e) => update("razao_social", e.target.value)}
               />
@@ -222,6 +224,8 @@ export function EmpresaConfigCard() {
               <Label htmlFor="emp-end">Endereço</Label>
               <Input
                 id="emp-end"
+                autoComplete="street-address"
+                enterKeyHint="next"
                 value={draft.endereco}
                 onChange={(e) => update("endereco", e.target.value)}
               />
@@ -239,6 +243,8 @@ export function EmpresaConfigCard() {
               <Label htmlFor="emp-tel">Telefone</Label>
               <MaskedInput
                 id="emp-tel"
+                type="tel"
+                autoComplete="tel-national"
                 mask="phone"
                 placeholder="(11) 99999-0000"
                 value={draft.telefone}
@@ -250,6 +256,9 @@ export function EmpresaConfigCard() {
               <Input
                 id="emp-email"
                 type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={draft.email}
                 onChange={(e) => update("email", e.target.value)}
               />

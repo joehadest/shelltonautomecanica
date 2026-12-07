@@ -42,6 +42,8 @@ const MaskedInput = React.forwardRef<HTMLInputElement, MaskedInputProps>(
       <Input
         ref={ref}
         type={type}
+        autoCapitalize={mask === "placa" ? "characters" : undefined}
+        spellCheck={false}
         inputMode={inputMode ?? maskInputMode(mask)}
         // pt-BR: teclado decimal no mobile tende a exibir vírgula; ponto também é aceito na máscara.
         lang={mask === "currency" ? "pt-BR" : undefined}

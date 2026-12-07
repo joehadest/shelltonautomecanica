@@ -1,0 +1,119 @@
+"use client";
+
+import { createClient } from "@/lib/supabase/client";
+import type {
+  Anexo,
+  PainelRecepcao,
+  ResultadoBusca,
+  VeiculoDetalhe,
+  VeiculoForm,
+} from "./types";
+
+const db = createClient();
+export class ReceptionSetupError extends Error {}
+
+function failure(error: { message: string; code?: string } | null) {
+  if (!error) return;
+  if (["PGRST202", "PGRST205", "42P01", "42883"].includes(error.code ?? "")) {
+    throw new ReceptionSetupError(
+      "O banco da recepção precisa ser instalado no Supabase.",
+    );
+  }
+  if (error.code === "23505") {
+    if (error.message.includes("chassi"))
+      throw new Error("Este chassi já pertence a outro cadastro.");
+    if (error.message.includes("uma_ativa"))
+      throw new Error("Este veículo já tem um atendimento aberto.");
+    throw new Error(
+      "Esta placa já está cadastrada. Busque o veículo antes de continuar.",
+    );
+  }
+  throw new Error(error.message);
+}
+
+async function rpc<T>(
+  name: string,
+  parameters: Record<string, unknown> = {},
+): Promise<T> {
+  const { data, error } = await db.rpc(name, parameters);
+  failure(error);
+  return data as T;
+}
+export const receptionApi = {
+  panel: () => rpc<PainelRecepcao>("oficina_painel"),
+  search: (term: string, mode: string) =>
+    rpc<ResultadoBusca[]>("oficina_buscar", { p_termo: term, p_modo: mode }),
+  importLegacy: (id: string) =>
+    rpc<{ importados: number; ignorados: number }>("oficina_importar_fila", {
+      p_id: id,
+    }),
+  detail: (id: string) => rpc<VeiculoDetalhe>("oficina_detalhe", { p_id: id }),
+  saveVehicle: (data: VeiculoForm) =>
+    rpc<string>("oficina_salvar_veiculo", { p_dados: data }),
+  createVisit: (data: Record<string, unknown>) =>
+    rpc<string>("oficina_criar_os", { p_dados: data }),
+  status: (id: string, status: string) =>
+    rpc<void>("oficina_status_os", { p_id: id, p_status: status }),
+  reminder: (data: Record<string, unknown>) =>
+    rpc<string>("oficina_salvar_lembrete", { p_dados: data }),
+  contact: (id: string) => rpc<void>("oficina_marcar_contato", { p_id: id }),
+  async upload(
+    vehicle: string,
+    file: File,
+    kind: Anexo["tipo"],
+    visitId?: string,
+  ) {
+    const extensions: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "application/pdf": "pdf",
+    };
+    if (!extensions[file.type] || file.size > 10 * 1024 * 1024 || !file.size) {
+      throw new Error("Escolha uma imagem JPG, PNG, WebP ou PDF de até 10 MB.");
+    }
+    const id = crypto.randomUUID();
+    const path = `${vehicle}/${id}.${extensions[file.type]}`;
+    const { error } = await db.storage
+      .from("oficina-anexos")
+      .upload(path, file, { contentType: file.type, upsert: false });
+    failure(error);
+    try {
+      await rpc("oficina_registrar_anexo", {
+        p_dados: {
+          id,
+          veiculo_id: vehicle,
+          os_id: visitId ?? null,
+          tipo: kind,
+          nome: file.name.slice(0, 255),
+          caminho: path,
+          mime: file.type,
+        },
+      });
+    } catch (error) {
+      await db.storage.from("oficina-anexos").remove([path]);
+      throw error;
+    }
+  },
+  async attachment(path: string) {
+    const { data, error } = await db.storage
+      .from("oficina-anexos")
+      .createSignedUrl(path, 60);
+    failure(error);
+    if (!data) throw new Error("Não foi possível abrir o anexo.");
+    return data.signedUrl;
+  },
+  async anonymize(clientId: string) {
+    const paths = await rpc<string[]>("oficina_anonimizar_cliente", {
+      p_id: clientId,
+    });
+    if (paths.length) {
+      const { error } = await db.storage.from("oficina-anexos").remove(paths);
+      if (error)
+        throw new Error(
+          "Cliente anonimizado. A remoção de anexos ficou pendente. Clique novamente em anonimizar para concluir.",
+        );
+    }
+    await rpc("oficina_concluir_anonimizacao", { p_id: clientId });
+  },
+};

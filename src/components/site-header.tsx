@@ -12,7 +12,7 @@ const NAV = [
   { href: "/", label: "Início" },
   { href: "/#servicos", label: "Serviços" },
   { href: "/fila", label: "Fila ao vivo" },
-  { href: "/agendamento", label: "Agendar" },
+  { href: "/#oficina", label: "A oficina" },
 ];
 
 export function SiteHeader() {
@@ -47,17 +47,18 @@ export function SiteHeader() {
 
       <div
         className={cn(
-          "mx-auto flex w-full max-w-6xl 3xl:max-w-[1700px] items-center justify-between px-4 transition-all duration-300",
+          "mx-auto flex w-full workshop-wrap items-center justify-between transition-all duration-300",
           scrolled ? "h-16" : "h-20"
         )}
       >
         <Link
+          onClick={() => setOpen(false)}
           href="/"
           aria-label="Página inicial"
           className="group min-w-0 shrink transition-transform active:scale-95"
         >
-          <Logo withText={false} className="flex sm:hidden [&_img]:group-hover:scale-105" />
-          <Logo className="hidden sm:flex [&_img]:group-hover:scale-105" />
+
+          <Logo className="flex [&_img]:group-hover:scale-105" />
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex">

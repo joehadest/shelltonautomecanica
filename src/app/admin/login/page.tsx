@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
+import { safeAdminReturnPath } from "@/lib/recepcao/utils";
 import { signIn, useAuth } from "@/lib/auth";
 
 export default function AdminLoginPage() {
@@ -28,7 +29,7 @@ export default function AdminLoginPage() {
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (isAuthenticated) router.replace("/admin/dashboard");
+    if (isAuthenticated) router.replace(safeAdminReturnPath(new URLSearchParams(window.location.search).get("next")));
   }, [isAuthenticated, router]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -38,14 +39,14 @@ export default function AdminLoginPage() {
     setLoading(false);
     if (res.ok) {
       toast.success("Bem-vindo de volta!");
-      router.replace("/admin/dashboard");
+      router.replace(safeAdminReturnPath(new URLSearchParams(window.location.search).get("next")));
     } else {
       toast.error(res.error ?? "Falha no login.");
     }
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10">
+    <div className="admin-login relative flex flex-col items-center justify-center overflow-hidden px-4 py-10">
       <div className="absolute inset-0 bg-[#050506]" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_50%_-10%,rgba(239,68,68,0.28),transparent_55%)]" />
       <div className="absolute -left-24 top-1/4 size-[28rem] rounded-full bg-primary/15 blur-[120px]" />
@@ -100,7 +101,11 @@ export default function AdminLoginPage() {
                   id="email"
                   type="email"
                   placeholder="admin@shellton.com"
-                  autoComplete="email"
+                  autoComplete="username"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="h-11 border-white/[0.08] bg-white/[0.03] focus-visible:border-primary/40 focus-visible:ring-primary/30"
@@ -113,6 +118,7 @@ export default function AdminLoginPage() {
                   type="password"
                   placeholder="••••••••"
                   autoComplete="current-password"
+                  enterKeyHint="go"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="h-11 border-white/[0.08] bg-white/[0.03] focus-visible:border-primary/40 focus-visible:ring-primary/30"

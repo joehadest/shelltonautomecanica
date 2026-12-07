@@ -92,7 +92,7 @@ export function OverviewPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="admin-metrics grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
         {kpis.map((k, i) => (
           <motion.div
             key={k.label}
@@ -100,7 +100,7 @@ export function OverviewPanel() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: reduceMotion ? 0 : i * 0.05, duration: 0.3 }}
           >
-            <Card className={cn("border p-5", k.border)}>
+            <Card className={cn("admin-metric border p-4 sm:p-5", k.border)}>
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">{k.label}</p>
@@ -111,7 +111,7 @@ export function OverviewPanel() {
                 </div>
                 <span
                   className={cn(
-                    "flex size-11 items-center justify-center rounded-xl border border-white/[0.04]",
+                    "admin-metric-icon flex size-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.04]",
                     k.bg,
                     k.tone
                   )}

@@ -138,6 +138,7 @@ export function AgendaPanel() {
               <Input
                 id="entradas"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={10}
                 value={draft.entradas_por_periodo}
@@ -158,6 +159,7 @@ export function AgendaPanel() {
               <Input
                 id="capacidade"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={20}
                 value={draft.capacidade}

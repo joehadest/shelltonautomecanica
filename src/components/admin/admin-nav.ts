@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  CarFront,
   CalendarClock,
   ListOrdered,
   LayoutGrid,
@@ -13,6 +14,7 @@ import {
 
 export type AdminTab =
   | "visao"
+  | "recepcao"
   | "agendamentos"
   | "fila"
   | "agenda"
@@ -26,6 +28,7 @@ export type AdminNavItem = {
   id: AdminTab;
   label: string;
   shortLabel: string;
+  description: string;
   icon: LucideIcon;
   /** Itens principais no bottom nav mobile */
   mobilePrimary?: boolean;
@@ -33,8 +36,17 @@ export type AdminNavItem = {
 
 export const ADMIN_NAV: AdminNavItem[] = [
   {
+    id: "recepcao",
+    label: "Recepção",
+    description: "Identifique o veículo e acompanhe cada atendimento.",
+    shortLabel: "Recepção",
+    icon: CarFront,
+    mobilePrimary: true,
+  },
+  {
     id: "visao",
     label: "Visão geral",
+    description: "Acompanhe os pedidos e a ocupação da oficina.",
     shortLabel: "Visão",
     icon: LayoutDashboard,
     mobilePrimary: true,
@@ -42,6 +54,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   {
     id: "agendamentos",
     label: "Agendamentos",
+    description: "Analise solicitações e confirme os próximos atendimentos.",
     shortLabel: "Agenda",
     icon: CalendarClock,
     mobilePrimary: true,
@@ -49,6 +62,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   {
     id: "fila",
     label: "Fila virtual",
+    description: "Atualize o andamento dos veículos em atendimento.",
     shortLabel: "Fila",
     icon: ListOrdered,
     mobilePrimary: true,
@@ -56,37 +70,42 @@ export const ADMIN_NAV: AdminNavItem[] = [
   {
     id: "agenda",
     label: "Agenda e vagas",
+    description: "Defina capacidade, dias e períodos de atendimento.",
     shortLabel: "Vagas",
     icon: CalendarCog,
   },
   {
     id: "portfolio",
     label: "Portfólio",
+    description: "Organize os serviços disponíveis para agendamento.",
     shortLabel: "Serviços",
     icon: LayoutGrid,
   },
   {
     id: "documentos",
     label: "Documentos",
+    description: "Prepare orçamentos, recibos e notas de serviço.",
     shortLabel: "Docs",
     icon: FileText,
-    mobilePrimary: true,
   },
   {
     id: "estatisticas",
     label: "Números do site",
+    description: "Atualize os indicadores exibidos no site.",
     shortLabel: "Números",
     icon: BarChart3,
   },
   {
     id: "footer",
     label: "Rodapé",
+    description: "Mantenha os contatos e horários da oficina atualizados.",
     shortLabel: "Rodapé",
     icon: PanelBottom,
   },
   {
     id: "config",
     label: "Configurações",
+    description: "Gerencie os alertas e as preferências deste dispositivo.",
     shortLabel: "Config",
     icon: Settings,
   },

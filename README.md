@@ -17,6 +17,7 @@ Site e painel administrativo para oficina mecânica: portfólio de serviços, ag
 | `/fila` | Fila pública (nomes e placas mascarados) |
 | `/admin/login` | Login do administrador |
 | `/admin/dashboard` | Painel: agendamentos, fila, portfólio, estatísticas, rodapé |
+| `/admin/dashboard/recepcao` | Busca por placa, cadastro, histórico, OS, anexos e lembretes |
 
 ## Instalação
 
@@ -53,6 +54,19 @@ Abra [http://localhost:3000](http://localhost:3000).
 | `npm run build` | Build de produção |
 | `npm run start` | Servidor após o build |
 | `npm run lint` | ESLint |
+| `npm run test:recepcao` | Regras da recepção e transações em PostgreSQL local |
+
+## Recepção
+
+Execute `db/migrations/20261206_recepcao.sql` no SQL Editor do Supabase. A migração é repetível, cria as tabelas com RLS e o bucket privado `oficina-anexos`. Não é necessária uma chave de serviço no navegador.
+
+A instalação autoriza as contas já existentes em `auth.users`. Novas contas precisam ser autorizadas pelo responsável do projeto, inserindo o UUID do usuário em `public.oficina_operadores`. O cadastro público de uma conta não concede acesso aos dados da recepção.
+
+Os lembretes abrem o aplicativo WhatsApp com uma mensagem para o atendente revisar e enviar, mediante consentimento do cliente. Depois do envio, use **Marcar contato realizado**. Não há disparo automático.
+
+O adesivo QR usa o endereço do site que gerou a imagem. Gere os adesivos no domínio definitivo publicado antes de entregá-los aos clientes. A leitura de placa/chassi acontece no navegador e exige confirmação do resultado. Documentos e fotos são enviados ao armazenamento privado somente ao anexá-los ao cadastro.
+
+A opção de anonimização exige confirmação, remove os dados pessoais do cliente, as observações e os anexos associados, preservando o histórico técnico do veículo. Uma falha na remoção de anexos pode ser retomada pela mesma ação.
 
 ## Estrutura
 

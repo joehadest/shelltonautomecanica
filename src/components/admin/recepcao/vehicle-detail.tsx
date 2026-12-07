@@ -1,0 +1,926 @@
+"use client";
+
+import { useRef, useState, type ChangeEvent } from "react";
+import {
+  ArrowLeft,
+  Plus,
+  Pencil,
+  QrCode,
+  History,
+  Paperclip,
+  Camera,
+  Images,
+  Download,
+  ShieldCheck,
+  Loader2,
+  BellPlus,
+  MessageCircle,
+  UserRound,
+  CarFront,
+  ChevronRight,
+} from "lucide-react";
+import { useDB } from "@/lib/store";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { DocumentoModal } from "../documento-modal";
+import { receptionApi } from "@/lib/recepcao/client";
+import { downloadSticker } from "@/lib/recepcao/media";
+import {
+  displayDate,
+  kmLabel,
+  normalizePlate,
+  whatsappUrl,
+} from "@/lib/recepcao/utils";
+import { formatCurrency } from "@/lib/documentos";
+import {
+  OS_STATUS,
+  type Anexo,
+  type OsStatus,
+  type VeiculoDetalhe,
+  type Visita,
+} from "@/lib/recepcao/types";
+import styles from "./recepcao.module.css";
+
+function VisitCard({
+  visit,
+  onChanged,
+}: {
+  visit: Visita;
+  onChanged: () => Promise<void>;
+}) {
+  const [status, setStatus] = useState(visit.status);
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      await receptionApi.status(visit.id, status);
+      await onChanged();
+      toast.success("Situação atualizada.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível atualizar.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <article className={styles.visit}>
+      <div className={styles.sectionHeading}>
+        <div>
+          <p className={styles.eyebrow}>OS · {visit.id.slice(0, 8)}</p>
+          <h3>{displayDate(visit.data)}</h3>
+        </div>
+        <span className={styles.status} data-status={visit.status}>
+          {OS_STATUS[visit.status]}
+        </span>
+      </div>
+      <p className={styles.hint}>
+        {visit.cliente?.nome || "Nome não informado"} · {kmLabel(visit.km)}
+      </p>
+      {visit.km_confirmado && (
+        <p className={styles.alertText}>
+          Diferença de quilometragem conferida neste atendimento.
+        </p>
+      )}
+      <ul className={styles.itemList}>
+        {visit.itens.map((item, index) => (
+          <li key={item.id ?? index}>
+            <div>
+              <span className={styles.hint}>
+                {item.tipo === "peca" ? "Peça" : "Serviço"}
+              </span>
+              <strong>{item.descricao}</strong>
+              {item.garantia_dias > 0 && (
+                <small>Garantia cadastrada de {item.garantia_dias} dias</small>
+              )}
+            </div>
+            <span>{formatCurrency(item.valor)}</span>
+          </li>
+        ))}
+      </ul>
+      {visit.observacoes && <p className={styles.notes}>{visit.observacoes}</p>}
+      <div className={styles.total}>
+        <span>Total da OS</span>
+        <strong>
+          {visit.valor === null
+            ? "Valor não registrado"
+            : formatCurrency(visit.valor)}
+        </strong>
+      </div>
+      {visit.status !== "entregue" && (
+        <div className={styles.statusForm}>
+          <label className={styles.field}>
+            Atualizar atendimento
+            <Select
+              value={status}
+              onChange={(event) => setStatus(event.target.value as OsStatus)}
+            >
+              {Object.entries(OS_STATUS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <Button
+            variant="outline"
+            disabled={busy || status === visit.status}
+            onClick={save}
+          >
+            {busy ? <Loader2 className="animate-spin" /> : <ChevronRight />}{" "}
+            Atualizar
+          </Button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function ReminderEditor({
+  vehicle,
+  onClose,
+  onSaved,
+}: {
+  vehicle: VeiculoDetalhe;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [type, setType] = useState("Troca de óleo");
+  const [date, setDate] = useState("");
+  const [km, setKm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!date && !km) return setError("Informe a data ou o km previsto.");
+    setBusy(true);
+    try {
+      await receptionApi.reminder({
+        id: requestId,
+        veiculo_id: vehicle.id,
+        tipo: type,
+        data_prevista: date,
+        km_previsto: km,
+      });
+      await onSaved();
+      onClose();
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Não foi possível salvar.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <DocumentoModal
+      eyebrow="Recepção da oficina"
+      open
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title="Próxima troca / revisão"
+      description="Defina o prazo e a quilometragem conforme o veículo."
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancelar
+          </Button>
+          <Button type="submit" form="reminder-form" disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : <BellPlus />} Salvar
+            lembrete
+          </Button>
+        </>
+      }
+    >
+      <form id="reminder-form" onSubmit={save}>
+        <fieldset disabled={busy} className={styles.form}>
+          <label className={styles.field}>
+            Serviço
+            <Input
+              required
+              maxLength={200}
+              value={type}
+              onChange={(event) => setType(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            Data prevista
+            <Input
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            Km previsto
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={2147483647}
+              value={km}
+              onChange={(event) => setKm(event.target.value)}
+            />
+          </label>
+          <p className={styles.hint}>
+            O lembrete vence na primeira condição atingida. A quilometragem é
+            conferida a cada visita.
+          </p>
+          {error && (
+            <p role="alert" className={styles.error}>
+              {error}
+            </p>
+          )}
+        </fieldset>
+      </form>
+    </DocumentoModal>
+  );
+}
+
+export function VehicleDetail({
+  vehicle,
+  onBack,
+  onEdit,
+  onVisit,
+  onChanged,
+}: {
+  vehicle: VeiculoDetalhe;
+  onBack: () => void;
+  onEdit: () => void;
+  onVisit: () => void;
+  onChanged: () => Promise<void>;
+}) {
+  const { fila } = useDB();
+  const legacyCount = fila.filter(
+    (row) =>
+      [vehicle.placa, ...vehicle.placas.map((item) => item.placa)].includes(
+        normalizePlate(row.placa),
+      ) &&
+      !vehicle.visitas.some(
+        (visit) => visit.origem_legado === "fila:" + row.id,
+      ),
+  ).length;
+  const [section, setSection] = useState<"historico" | "anexos">("historico");
+  const [modal, setModal] = useState<
+    "qr" | "privacidade" | "lembrete" | "fotos" | null
+  >(null);
+  const [kind, setKind] = useState<Anexo["tipo"]>("documento");
+  const [busy, setBusy] = useState(false);
+  const photoCamera = useRef<HTMLInputElement>(null);
+  const photoGallery = useRef<HTMLInputElement>(null);
+  const photos = vehicle.anexos.filter(
+    (attachment) =>
+      attachment.tipo === "entrada" && attachment.mime.startsWith("image/"),
+  );
+  const [preview, setPreview] = useState<{
+    url: string;
+    attachment: Anexo;
+  } | null>(null);
+  const active = vehicle.visitas.find((visit) => visit.status !== "entregue");
+  const lastKm =
+    vehicle.visitas.map((visit) => visit.km).find((km) => km !== null) ?? null;
+  const reminder = vehicle.lembretes.find((item) => !item.enviado);
+  const warranties = vehicle.visitas.flatMap((visit) =>
+    visit.concluida_em
+      ? visit.itens.flatMap((item) => {
+          const end = new Date(visit.concluida_em!);
+          end.setDate(end.getDate() + item.garantia_dias);
+          return item.garantia_dias > 0 && end >= new Date()
+            ? [{ item, end, visit: visit.id }]
+            : [];
+        })
+      : [],
+  );
+  async function upload(
+    event: ChangeEvent<HTMLInputElement>,
+    attachmentKind = kind,
+  ) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length || busy) return;
+    if (
+      attachmentKind === "entrada" &&
+      files.some(
+        (file) =>
+          !["image/jpeg", "image/png", "image/webp"].includes(file.type),
+      )
+    ) {
+      toast.error("Escolha fotos JPG, PNG ou WebP.");
+      return;
+    }
+    if (files.some((file) => !file.size || file.size > 10 * 1024 * 1024)) {
+      toast.error("Cada arquivo deve ter até 10 MB e não pode estar vazio.");
+      return;
+    }
+    setBusy(true);
+    let saved = 0;
+    try {
+      for (const file of files) {
+        await receptionApi.upload(
+          vehicle.id,
+          file,
+          attachmentKind,
+          attachmentKind === "entrada" ? active?.id : undefined,
+        );
+        saved++;
+      }
+      toast.success(
+        attachmentKind === "entrada"
+          ? `${saved} foto${saved === 1 ? "" : "s"} do carro enviada${saved === 1 ? "" : "s"}.`
+          : "Anexo guardado.",
+      );
+    } catch (error) {
+      toast.error(
+        (saved ? `${saved} arquivo(s) salvo(s). ` : "") +
+          (error instanceof Error ? error.message : "Não foi possível anexar."),
+      );
+    } finally {
+      if (saved) {
+        try {
+          await onChanged();
+        } catch {
+          toast.error(
+            "Arquivos salvos. Reabra o cadastro para atualizar a lista.",
+          );
+        }
+      }
+      setBusy(false);
+    }
+  }
+  async function openAttachment(attachment: Anexo) {
+    setBusy(true);
+    try {
+      setPreview({
+        url: await receptionApi.attachment(attachment.caminho),
+        attachment,
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível abrir.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function anonymize() {
+    if (!vehicle.cliente) return;
+    setBusy(true);
+    try {
+      await receptionApi.anonymize(vehicle.cliente.id);
+      setModal(null);
+      toast.success("Cadastro do cliente anonimizado.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível concluir.",
+      );
+    } finally {
+      try {
+        await onChanged();
+      } catch {
+        toast.error("Recarregue o cadastro para conferir a atualização.");
+      }
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={styles.form}>
+      <button type="button" className={styles.back} onClick={onBack}>
+        <ArrowLeft size={17} /> Voltar à busca
+      </button>
+      <section className={styles.profile}>
+        <div className={styles.profileTop}>
+          <div className={styles.vehicleIcon}>
+            <CarFront size={28} />
+          </div>
+          <div>
+            <p className={styles.plateBadge}>{vehicle.placa}</p>
+            <h2>{vehicle.modelo}</h2>
+            <p>
+              {[vehicle.marca, vehicle.ano, vehicle.cor]
+                .filter(Boolean)
+                .join(" · ") || "Dados complementares disponíveis no cadastro"}
+            </p>
+          </div>
+        </div>
+        <div className={styles.customer}>
+          <UserRound size={18} />
+          <div>
+            <strong>
+              {vehicle.cliente?.nome || "Nome do cliente não informado"}
+            </strong>
+            <p>{vehicle.cliente?.telefone || "Telefone não informado"}</p>
+          </div>
+          <span className={styles.consent}>
+            {vehicle.cliente?.consentimento_whatsapp
+              ? "Contato autorizado"
+              : "Contato sem autorização"}
+          </span>
+        </div>
+        <div className={styles.profileFacts}>
+          <div>
+            <span>Última visita</span>
+            <strong>
+              {vehicle.visitas[0]
+                ? displayDate(vehicle.visitas[0].data)
+                : "Primeira visita"}
+            </strong>
+          </div>
+          <div>
+            <span>Quilometragem registrada</span>
+            <strong>{kmLabel(lastKm)}</strong>
+          </div>
+          <div>
+            <span>Histórico</span>
+            <strong>
+              {vehicle.visitas.length} atendimento
+              {vehicle.visitas.length === 1 ? "" : "s"}
+            </strong>
+          </div>
+        </div>
+        <div className={styles.actions}>
+          <Button onClick={onVisit} disabled={Boolean(active)}>
+            <Plus /> Nova visita / OS
+          </Button>
+          <Button variant="outline" onClick={onEdit}>
+            <Pencil /> Editar cadastro / placa
+          </Button>
+          <Button variant="outline" onClick={() => setModal("fotos")}>
+            <Camera /> Fotos do carro ({photos.length})
+          </Button>
+          <Button variant="outline" onClick={() => setModal("qr")}>
+            <QrCode /> Adesivo QR
+          </Button>
+        </div>
+        {active && (
+          <p className={styles.hint}>
+            Há uma OS aberta. Atualize seu andamento no histórico abaixo.
+          </p>
+        )}
+        {vehicle.placas.length > 0 && (
+          <p className={styles.hint}>
+            Placas anteriores ·{" "}
+            {vehicle.placas.map((item) => item.placa).join(", ")}
+          </p>
+        )}
+      </section>
+
+      {warranties.length > 0 && (
+        <section className={styles.warranty}>
+          <ShieldCheck size={22} />
+          <div>
+            <h3>Garantias cadastradas em vigor</h3>
+            {warranties.map(({ item, end, visit }) => (
+              <p key={visit + item.descricao}>
+                {item.descricao} · até {displayDate(end.toISOString())}
+              </p>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}>
+          <h3>Próximas trocas e revisões</h3>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setModal("lembrete")}
+          >
+            <BellPlus /> Adicionar
+          </Button>
+        </div>
+        {vehicle.lembretes.length === 0 && (
+          <p className={styles.hint}>
+            Cadastre um prazo ou km para acompanhar o próximo retorno.
+          </p>
+        )}
+        {vehicle.lembretes.map((item) => {
+          const contact = whatsappUrl(
+            vehicle.cliente?.telefone ?? null,
+            vehicle.cliente?.consentimento_whatsapp ?? false,
+            `Olá${vehicle.cliente?.nome ? ", " + vehicle.cliente.nome : ""}! Aqui é da Shellton Auto Mecânica. Podemos combinar o retorno para ${item.tipo.toLowerCase()} do seu ${vehicle.modelo}?`,
+          );
+          return (
+            <div key={item.id} className={styles.reminder}>
+              <div>
+                <strong>{item.tipo}</strong>
+                <p>
+                  {item.data_prevista
+                    ? displayDate(item.data_prevista)
+                    : "Prazo por km"}
+                  {item.km_previsto !== null &&
+                    " · " + kmLabel(item.km_previsto)}
+                </p>
+                {item.enviado && <small>Contato marcado como realizado</small>}
+              </div>
+              {!item.enviado && contact && (
+                <a
+                  href={contact}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.contact}
+                >
+                  <MessageCircle size={17} /> Abrir WhatsApp
+                </a>
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      <div
+        className={styles.tabs}
+        role="group"
+        aria-label="Informações do veículo"
+      >
+        <button
+          type="button"
+          aria-pressed={section === "historico"}
+          onClick={() => setSection("historico")}
+        >
+          <History size={18} /> Histórico
+        </button>
+        <button
+          type="button"
+          aria-pressed={section === "anexos"}
+          onClick={() => setSection("anexos")}
+        >
+          <Paperclip size={18} /> Fotos e documentos ({vehicle.anexos.length})
+        </button>
+      </div>
+      {section === "historico" && (
+        <div className={styles.timeline}>
+          {legacyCount > 0 && (
+            <div className={styles.item}>
+              <strong>Há {legacyCount} registro(s) na fila anterior.</strong>
+              <p className={styles.hint}>
+                A importação confere placa, modelo e telefone. Registros sem
+                identificação suficiente precisam de revisão.
+              </p>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const result = await receptionApi.importLegacy(vehicle.id);
+                    await onChanged();
+                    toast.success(
+                      result.importados + " atendimento(s) importado(s).",
+                    );
+                    if (result.ignorados)
+                      toast.warning(
+                        result.ignorados +
+                          " registro(s) precisam de conferência de modelo ou telefone.",
+                      );
+                  } catch (error) {
+                    toast.error(
+                      error instanceof Error
+                        ? error.message
+                        : "Não foi possível importar.",
+                    );
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {busy ? <Loader2 className="animate-spin" /> : <History />}{" "}
+                Importar histórico anterior
+              </Button>
+            </div>
+          )}
+          {vehicle.visitas.length ? (
+            vehicle.visitas.map((visit) => (
+              <VisitCard
+                key={visit.id + visit.status}
+                visit={visit}
+                onChanged={onChanged}
+              />
+            ))
+          ) : (
+            <div className={styles.empty}>
+              <History size={28} />
+              <h3>O histórico começa no primeiro atendimento.</h3>
+              <p>
+                Registre a visita para guardar serviços, peças, km e valores.
+              </p>
+              <Button onClick={onVisit}>
+                <Plus /> Registrar primeira visita
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+      {section === "anexos" && (
+        <section className={styles.panel}>
+          <h3>Fotos do carro, documentos e chassi</h3>
+          <p className={styles.hint}>
+            Imagens e PDFs de até 10 MB. As fotos do carro ficam no cadastro e
+            também são vinculadas à OS quando há um atendimento aberto.
+          </p>
+          <div className={styles.uploadRow}>
+            <label className={styles.field}>
+              Tipo de anexo
+              <Select
+                value={kind}
+                onChange={(event) =>
+                  setKind(event.target.value as Anexo["tipo"])
+                }
+              >
+                <option value="documento">Documento / CRLV</option>
+                <option value="chassi">Chassi</option>
+                <option value="entrada">Foto do carro / entrada</option>
+              </Select>
+            </label>
+            <label className={styles.fileButton}>
+              <Camera size={18} /> Fotografar
+              <input
+                type="file"
+                hidden
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                disabled={busy}
+                onChange={(event) => void upload(event)}
+              />
+            </label>
+            <label className={styles.fileButton}>
+              <Paperclip size={18} /> Anexar arquivo
+              <input
+                type="file"
+                hidden
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                disabled={busy}
+                onChange={(event) => void upload(event)}
+              />
+            </label>
+          </div>
+          {busy && (
+            <p role="status" className={styles.hint}>
+              Processando anexo…
+            </p>
+          )}
+          <div className={styles.attachments}>
+            {vehicle.anexos.map((attachment) => (
+              <button
+                key={attachment.id}
+                type="button"
+                disabled={busy}
+                onClick={() => void openAttachment(attachment)}
+              >
+                <Paperclip size={18} />
+                <div>
+                  <strong>{attachment.nome}</strong>
+                  <small>
+                    {attachment.tipo === "entrada"
+                      ? "Foto do carro / entrada"
+                      : attachment.tipo === "chassi"
+                        ? "Chassi"
+                        : "Documento"}
+                  </small>
+                </div>
+                <ChevronRight size={17} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {vehicle.cliente && (
+        <button
+          type="button"
+          className={styles.privacy}
+          onClick={() => setModal("privacidade")}
+        >
+          <ShieldCheck size={16} />{" "}
+          {vehicle.cliente.anonimizado_em
+            ? "Concluir remoção de anexos do cliente"
+            : "Privacidade do cliente"}
+        </button>
+      )}
+
+      {modal === "fotos" && (
+        <DocumentoModal
+          eyebrow="Recepção da oficina"
+          open
+          title="Fotos do carro"
+          description={`${vehicle.placa} · ${vehicle.modelo}`}
+          onClose={() => {
+            if (!busy) setModal(null);
+          }}
+          footer={
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setModal(null)}
+            >
+              Concluir
+            </Button>
+          }
+        >
+          <div className={styles.form}>
+            <p className={styles.hint}>
+              Registre a frente, a traseira, as laterais ou detalhes do carro.
+              Cada foto pode ter até 10 MB e fica guardada no cadastro privado.
+            </p>
+            <div className={styles.photoActions}>
+              <Button
+                disabled={busy}
+                onClick={() => photoCamera.current?.click()}
+              >
+                <Camera /> Tirar foto
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => photoGallery.current?.click()}
+              >
+                <Images /> Enviar da galeria
+              </Button>
+            </div>
+            <input
+              ref={photoCamera}
+              type="file"
+              hidden
+              aria-label="Fotografar o carro"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              disabled={busy}
+              onChange={(event) => void upload(event, "entrada")}
+            />
+            <input
+              ref={photoGallery}
+              type="file"
+              hidden
+              multiple
+              aria-label="Selecionar fotos do carro"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy}
+              onChange={(event) => void upload(event, "entrada")}
+            />
+            {busy && (
+              <p className={styles.hint} role="status">
+                Enviando fotos do carro…
+              </p>
+            )}
+            <div className={styles.attachments}>
+              {photos.map((photo) => (
+                <button
+                  key={photo.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void openAttachment(photo)}
+                >
+                  <Camera size={18} />
+                  <div>
+                    <strong>{photo.nome}</strong>
+                    <small>Toque para ver a foto</small>
+                  </div>
+                  <ChevronRight size={17} />
+                </button>
+              ))}
+            </div>
+            {!photos.length && !busy && (
+              <p className={styles.hint}>
+                Nenhuma foto do carro enviada ainda.
+              </p>
+            )}
+          </div>
+        </DocumentoModal>
+      )}
+      {modal === "lembrete" && (
+        <ReminderEditor
+          vehicle={vehicle}
+          onClose={() => setModal(null)}
+          onSaved={onChanged}
+        />
+      )}
+      {modal === "qr" && (
+        <DocumentoModal
+          eyebrow="Recepção da oficina"
+          open
+          onClose={() => setModal(null)}
+          title="Adesivo de próxima troca"
+          description="O QR identifica o veículo pelo seu ID fixo e abre o cadastro após o login."
+          footer={
+            <Button
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await downloadSticker(
+                    vehicle,
+                    reminder?.data_prevista
+                      ? displayDate(reminder.data_prevista)
+                      : "",
+                    reminder?.km_previsto?.toLocaleString("pt-BR") ?? "",
+                  );
+                } catch (error) {
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : "Não foi possível gerar o adesivo.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? <Loader2 className="animate-spin" /> : <Download />}{" "}
+              Baixar adesivo PNG
+            </Button>
+          }
+        >
+          <div className={styles.sticker}>
+            <strong>SHELLTON AUTO MECÂNICA</strong>
+            <span>{vehicle.placa}</span>
+            <p>{vehicle.modelo}</p>
+            <hr />
+            <p>Próxima troca / revisão</p>
+            <strong>
+              {reminder?.data_prevista
+                ? displayDate(reminder.data_prevista)
+                : "Data a definir"}
+            </strong>
+            <p>{kmLabel(reminder?.km_previsto ?? null)}</p>
+          </div>
+        </DocumentoModal>
+      )}
+      {modal === "privacidade" && (
+        <DocumentoModal
+          eyebrow="Recepção da oficina"
+          open
+          onClose={() => {
+            if (!busy) setModal(null);
+          }}
+          title="Anonimizar cliente"
+          description="Essa ação remove os dados pessoais deste cliente em todos os veículos vinculados."
+          footer={
+            <>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => setModal(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() => void anonymize()}
+              >
+                {busy && <Loader2 className="animate-spin" />} Confirmar
+                anonimização
+              </Button>
+            </>
+          }
+        >
+          <p className={styles.hint}>
+            Nome, telefone, autorização de contato, observações das visitas e
+            anexos associados serão removidos. A identificação do cliente passa
+            a ser “Cliente anonimizado” no histórico técnico. Essa ação é
+            permanente.
+          </p>
+        </DocumentoModal>
+      )}
+      {preview && (
+        <DocumentoModal
+          eyebrow="Recepção da oficina"
+          open
+          wide
+          title={preview.attachment.nome}
+          onClose={() => setPreview(null)}
+          footer={
+            <a
+              className={styles.contact}
+              href={preview.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Download size={17} /> Abrir arquivo
+            </a>
+          }
+        >
+          {preview.attachment.mime === "application/pdf" ? (
+            <iframe
+              className={styles.preview}
+              src={preview.url}
+              title={preview.attachment.nome}
+            />
+          ) : (
+            // Signed links expire quickly and may point to any configured Storage host.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              className={styles.preview}
+              src={preview.url}
+              alt={preview.attachment.nome}
+            />
+          )}
+        </DocumentoModal>
+      )}
+    </div>
+  );
+}

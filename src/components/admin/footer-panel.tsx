@@ -107,6 +107,7 @@ export function FooterPanel() {
               <Label htmlFor="endereco">Endereço</Label>
               <Input
                 id="endereco"
+                autoComplete="street-address"
                 value={draft.endereco}
                 onChange={(e) => update("endereco", e.target.value)}
               />
@@ -115,6 +116,8 @@ export function FooterPanel() {
               <Label htmlFor="telefone">Telefone / WhatsApp</Label>
               <MaskedInput
                 id="telefone"
+                type="tel"
+                autoComplete="tel-national"
                 mask="phone"
                 placeholder="(11) 99999-0000"
                 value={draft.telefone}
@@ -143,6 +146,8 @@ export function FooterPanel() {
               <Input
                 id="instagram_url"
                 type="url"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={draft.instagram_url}
                 onChange={(e) => update("instagram_url", e.target.value)}
                 placeholder="https://instagram.com/shelltonautomecanica"

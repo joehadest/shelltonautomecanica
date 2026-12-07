@@ -1,0 +1,334 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { PGlite } from "@electric-sql/pglite";
+import ts from "typescript";
+
+const source = readFileSync(
+  new URL("../src/lib/recepcao/utils.ts", import.meta.url),
+  "utf8",
+);
+const context = { exports: {}, URL, Date };
+runInNewContext(
+  ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText,
+  context,
+);
+const utils = context.exports;
+
+test("plate/VIN normalization and OCR candidates preserve both plate formats", () => {
+  assert.equal(utils.normalizePlate("abc-1234"), "ABC1234");
+  assert.equal(utils.normalizePlate(" abc-1d23 "), "ABC1D23");
+  assert.ok(utils.validPlate("ABC1234"));
+  assert.ok(utils.validPlate("ABC1D23"));
+  assert.equal(utils.validPlate("ABC123"), false);
+  assert.ok(utils.validVin("9bwzzz377vt004251"));
+  assert.equal(utils.validVin("9BWZZZ377VT00425I"), false);
+  assert.equal(utils.extractPlate("PLACA ABC-1234 BRASIL"), "ABC1234");
+  assert.equal(utils.extractVin("VIN 9BWZZZ377VT004251"), "9BWZZZ377VT004251");
+});
+
+test("a reminder becomes due at either threshold and QR links stay on the admin route", () => {
+  assert.ok(utils.reminderDue("2026-12-01", 60000, 50000, "2026-12-06"));
+  assert.ok(utils.reminderDue("2027-01-01", 50000, 50000, "2026-12-06"));
+  assert.equal(
+    utils.reminderDue("2027-01-01", 60000, null, "2026-12-06"),
+    false,
+  );
+  const id = randomUUID();
+  const path = "/admin/dashboard/recepcao?veiculo=" + id;
+  assert.equal(
+    utils.readVehicleQr("https://oficina.test" + path, "https://oficina.test"),
+    id,
+  );
+  assert.equal(
+    utils.readVehicleQr("https://outro.test" + path, "https://oficina.test"),
+    null,
+  );
+  assert.equal(
+    utils.readVehicleQr(
+      "https://oficina.test/?veiculo=" + id,
+      "https://oficina.test",
+    ),
+    null,
+  );
+  assert.equal(utils.whatsappUrl("11999998888", false, "Oi"), null);
+  assert.ok(
+    utils.whatsappUrl("(11) 99999-8888", true, "Olá").includes("5511999998888"),
+  );
+});
+
+test("Postgres transactions preserve identity, ownership, mileage and private access", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      insert into auth.users values('00000000-0000-4000-8000-000000000001');
+      create function auth.uid() returns uuid language sql as
+        'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+      grant usage on schema auth to anon, authenticated;
+      grant execute on function auth.uid() to anon, authenticated;
+      create schema storage;
+      create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+      create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+      create function storage.foldername(text) returns text[] language sql as 'select string_to_array($1,''/'')';
+    `);
+    const migration = readFileSync(
+      new URL("../db/migrations/20261206_recepcao.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+      "00000000-0000-4000-8000-000000000001",
+    ]);
+    await db.exec("set role authenticated");
+    const rpc = async (name, args) => {
+      const placeholders = args.map((_, i) => "$" + (i + 1)).join(",");
+      return (
+        await db.query(`select public.${name}(${placeholders}) as result`, args)
+      ).rows[0].result;
+    };
+    const input = {
+      placa: "abc-1234",
+      modelo: "Gol",
+      telefone: "11999998888",
+      nome: "Cliente teste A",
+      chassi: "9BWZZZ377VT004251",
+      consentimento_whatsapp: true,
+    };
+    const id = await rpc("oficina_salvar_veiculo", [input]);
+    const first = await rpc("oficina_detalhe", [id]);
+    const visit = {
+      id: randomUUID(),
+      veiculo_id: id,
+      km: "48200",
+      status: "entregue",
+      data: "2026-06-12T12:00:00Z",
+      observacoes: "Observação pessoal",
+      itens: [
+        {
+          tipo: "servico",
+          descricao: "Troca de óleo",
+          valor: 100,
+          garantia_dias: 90,
+        },
+      ],
+    };
+    await rpc("oficina_criar_os", [visit]);
+    await rpc("oficina_criar_os", [visit]);
+    const next = await rpc("oficina_salvar_veiculo", [
+      {
+        ...input,
+        id,
+        updated_at: first.updated_at,
+        placa: "ABC1D23",
+        trocar_proprietario: true,
+        telefone: "11988887777",
+        nome: "Cliente teste B",
+        consentimento_whatsapp: false,
+      },
+    ]);
+    assert.equal(next, id);
+    const detail = await rpc("oficina_detalhe", [id]);
+    assert.equal(detail.visitas.length, 1);
+    assert.equal(detail.visitas[0].cliente.id, first.cliente.id);
+    assert.notEqual(detail.cliente.id, first.cliente.id);
+    assert.equal(detail.visitas[0].valor, 100);
+    assert.equal(
+      (await rpc("oficina_buscar", ["abc-1234", "placa"]))[0].correspondencia,
+      "anterior",
+    );
+    assert.equal((await rpc("oficina_buscar", ["ABC1D24", "placa"]))[0].id, id);
+    assert.equal(
+      (await rpc("oficina_buscar", ["1198888", "cliente"]))[0].id,
+      id,
+    );
+    await assert.rejects(
+      rpc("oficina_salvar_veiculo", [
+        { ...input, id, updated_at: first.updated_at },
+      ]),
+      /outro atendimento/,
+    );
+    await assert.rejects(
+      rpc("oficina_salvar_veiculo", [{ ...input, placa: "XYZ9A99" }]),
+      /chassi/,
+    );
+    const beforeClients = (
+      await db.query("select count(*) total from oficina_clientes")
+    ).rows[0].total;
+    await assert.rejects(
+      rpc("oficina_salvar_veiculo", [
+        {
+          ...input,
+          placa: "ABC1D23",
+        trocar_proprietario: true,
+          chassi: "",
+          telefone: "21977776666",
+          nome: "Cliente duplicado",
+        },
+      ]),
+      /placa/,
+    );
+    assert.equal(
+      (await db.query("select count(*) total from oficina_clientes")).rows[0]
+        .total,
+      beforeClients,
+    );
+    const lowerKm = {
+      ...visit,
+      id: randomUUID(),
+      km: "1000",
+      status: "na_oficina",
+    };
+    await assert.rejects(rpc("oficina_criar_os", [lowerKm]), /quilometragem/);
+    await rpc("oficina_criar_os", [{ ...lowerKm, km_confirmado: true }]);
+    await assert.rejects(
+      rpc("oficina_criar_os", [{ ...lowerKm, id: randomUUID(), km: "50000" }]),
+      /uma_ativa/,
+    );
+    await rpc("oficina_status_os", [lowerKm.id, "entregue"]);
+    const invalid = {
+      ...visit,
+      id: randomUUID(),
+      itens: [{ tipo: "servico", descricao: "Inválido", valor: -1 }],
+    };
+    await assert.rejects(rpc("oficina_criar_os", [invalid]), /check/);
+    assert.equal(
+      (
+        await db.query("select count(*) total from oficina_os where id=$1", [
+          invalid.id,
+        ])
+      ).rows[0].total,
+      0,
+    );
+    await db.exec("reset role");
+    await db.exec(`
+      create table public.fila_usuarios(
+        id uuid,placa text,modelo text,telefone text,cliente_nome text,created_at timestamptz,
+        status text,arquivado boolean,servico_nome text,observacoes text);
+      insert into public.fila_usuarios values(
+        gen_random_uuid(),'ABC-1234','Gol','11999998888','Cliente teste A','2020-01-01',
+        'pronto',true,'Revisão antiga','Observações pessoais');
+    `);
+    await db.exec("set role authenticated");
+    const imported = await rpc("oficina_importar_fila", [id]);
+    assert.equal(imported.importados, 1);
+    assert.equal((await rpc("oficina_importar_fila", [id])).importados, 0);
+    const reminder = {
+      id: randomUUID(),
+      veiculo_id: id,
+      tipo: "Óleo",
+      data_prevista: "2000-01-01",
+      km_previsto: "60000",
+    };
+    await rpc("oficina_salvar_lembrete", [reminder]);
+    await rpc("oficina_salvar_lembrete", [reminder]);
+    assert.equal((await rpc("oficina_detalhe", [id])).lembretes.length, 1);
+    await assert.rejects(
+      rpc("oficina_marcar_contato", [reminder.id]),
+      /consentimento/,
+    );
+    await rpc("oficina_anonimizar_cliente", [first.cliente.id]);
+    await db.exec("reset role");
+    const legacyPrivacy = (await db.query("select * from fila_usuarios"))
+      .rows[0];
+    assert.equal(legacyPrivacy.telefone, "");
+    assert.equal(legacyPrivacy.cliente_nome, "Cliente anonimizado");
+    assert.equal(legacyPrivacy.observacoes, null);
+    await db.exec("set role authenticated");
+    const afterPrivacy = await rpc("oficina_detalhe", [id]);
+    assert.equal(
+      afterPrivacy.visitas.find((o) => o.id === visit.id).observacoes,
+      null,
+    );
+    assert.equal(
+      afterPrivacy.visitas.find((o) => o.id === visit.id).cliente.nome,
+      "Cliente anonimizado",
+    );
+    assert.equal(afterPrivacy.cliente.nome, "Cliente teste B");
+    const current = await rpc("oficina_detalhe", [id]);
+    await rpc("oficina_salvar_veiculo", [
+      {
+        ...input,
+        id,
+        updated_at: current.updated_at,
+        cliente_updated_at: current.cliente.updated_at,
+        placa: current.placa,
+        telefone: "21988887777",
+        nome: current.cliente.nome,
+        consentimento_whatsapp: true,
+      },
+    ]);
+    assert.equal((await rpc("oficina_detalhe",[id])).cliente.id,current.cliente.id);
+    await rpc("oficina_marcar_contato", [reminder.id]);
+    assert.equal((await rpc("oficina_painel", [])).lembretes.length, 0);
+    const attachmentId = randomUUID();
+    const path = id + "/" + attachmentId + ".jpg";
+    await rpc("oficina_registrar_anexo", [
+      {
+        id: attachmentId,
+        veiculo_id: id,
+        os_id: null,
+        tipo: "documento",
+        nome: "crlv.jpg",
+        mime: "image/jpeg",
+        caminho: path,
+      },
+    ]);
+    const pending = await rpc("oficina_anonimizar_cliente", [
+      current.cliente.id,
+    ]);
+    assert.equal(pending[0], path);
+    assert.equal((await rpc("oficina_detalhe", [id])).anexos.length, 0);
+    await rpc("oficina_concluir_anonimizacao", [current.cliente.id]);
+    assert.equal(
+      (await db.query("select * from oficina_anexos")).rows.length,
+      0,
+    );
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+      randomUUID(),
+    ]);
+    assert.equal(
+      (await db.query("select * from oficina_veiculos")).rows.length,
+      0,
+    );
+    await assert.rejects(rpc("oficina_painel", []), /não tem acesso/);
+    await db.query("select set_config('request.jwt.claim.sub','',false)");
+    assert.equal(
+      (await db.query("select * from oficina_veiculos")).rows.length,
+      0,
+    );
+    await assert.rejects(rpc("oficina_painel", []), /Entre no painel/);
+    await db.exec("reset role; set role anon");
+    await assert.rejects(
+      db.query("select * from oficina_clientes"),
+      /permission denied/,
+    );
+    await assert.rejects(rpc("oficina_painel", []), /permission denied/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("oil interval clamps month ends and QR login redirects stay inside the admin", () => {
+  assert.equal(utils.nextMaintenance("2026-08-31", 48200).date, "2027-02-28");
+  assert.equal(utils.nextMaintenance("2026-08-31", 48200).km, "58200");
+  assert.equal(
+    utils.safeAdminReturnPath("https://evil.test/admin/dashboard"),
+    "/admin/dashboard",
+  );
+  assert.equal(
+    utils.safeAdminReturnPath("/admin/dashboard/recepcao?veiculo=abc"),
+    "/admin/dashboard/recepcao?veiculo=abc",
+  );
+});
