@@ -1,238 +1,373 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
+  ArrowUpRight,
+  ArrowRight,
+  Plus,
   CalendarClock,
-  ListOrdered,
-  Wrench,
-  CheckCircle2,
-  Clock,
+  CarFront,
+  Clock3,
+  CheckCheck,
   Inbox,
-  TrendingUp,
+  FileText,
+  CalendarDays,
+  Activity,
+  Wrench,
 } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useDB, getFilaAtiva, getListaEspera } from "@/lib/store";
 import { resolveAgenda } from "@/lib/agenda-defaults";
 import { formatDateTime } from "@/lib/utils";
 import { FILA_STATUS_LABEL, AGENDAMENTO_STATUS_LABEL } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 export function OverviewPanel() {
+  const router = useRouter();
   const { agendamentos, fila, agendaConfig } = useDB();
-  const reduceMotion = useReducedMotion();
-
-  const pendentes = agendamentos.filter((a) => a.status === "pendente");
-  const aprovados = agendamentos.filter((a) => a.status === "aprovado");
-  const listaEspera = getListaEspera(agendamentos);
-  const ativa = getFilaAtiva(fila);
+  const pending = agendamentos.filter((a) => a.status === "pendente");
+  const waiting = getListaEspera(agendamentos);
+  const active = getFilaAtiva(fila);
   const config = resolveAgenda(agendaConfig);
-  const vagasLivres = Math.max(0, config.capacidade - ativa.length);
-  const prontos = ativa.filter((f) => f.status === "pronto");
-
-  const hoje = new Date().toDateString();
-  const novosHoje = agendamentos.filter(
-    (a) => new Date(a.created_at).toDateString() === hoje
-  ).length;
-
-  const kpis = [
-    {
-      label: "Pendentes",
-      value: pendentes.length,
-      hint: "aguardando aprovação",
-      icon: Inbox,
-      tone: "text-amber-400",
-      bg: "bg-amber-400/10",
-      border: "border-amber-400/15",
-    },
-    {
-      label: "Na fila",
-      value: ativa.length,
-      hint: `${ativa.length}/${config.capacidade} vagas · ${vagasLivres} livre${vagasLivres !== 1 ? "s" : ""}`,
-      icon: ListOrdered,
-      tone: "text-sky-400",
-      bg: "bg-sky-400/10",
-      border: "border-sky-400/15",
-    },
-    {
-      label: "Lista de espera",
-      value: listaEspera.length,
-      hint: "aguardando vaga no pátio",
-      icon: Clock,
-      tone: "text-amber-400",
-      bg: "bg-amber-400/10",
-      border: "border-amber-400/15",
-    },
-    {
-      label: "Prontos",
-      value: prontos.length,
-      hint: "para retirada",
-      icon: CheckCircle2,
-      tone: "text-emerald-400",
-      bg: "bg-emerald-400/10",
-      border: "border-emerald-400/15",
-    },
-    {
-      label: "Novos hoje",
-      value: novosHoje,
-      hint: "agendamentos recebidos",
-      icon: TrendingUp,
-      tone: "text-primary",
-      bg: "bg-primary/10",
-      border: "border-primary/20",
-    },
-  ];
-
-  const recentes = [...agendamentos]
+  const free = Math.max(0, config.capacidade - active.length);
+  const ready = active.filter((item) => item.status === "pronto");
+  const occupancy =
+    config.capacidade > 0
+      ? Math.min(100, Math.round((active.length / config.capacidade) * 100))
+      : 0;
+  const recent = [...agendamentos]
     .sort(
       (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     )
-    .slice(0, 6);
-
+    .slice(0, 5);
+  const metrics = [
+    {
+      title: "Solicitações pendentes",
+      value: pending.length,
+      note: "Aguardando sua aprovação",
+      icon: Inbox,
+      section: "agendamentos",
+      tone: "red",
+    },
+    {
+      title: "Veículos na fila",
+      value: active.length,
+      note: `${free} vaga${free === 1 ? " disponível" : "s disponíveis"} no pátio`,
+      icon: CarFront,
+      section: "fila",
+      tone: "neutral",
+    },
+    {
+      title: "Lista de espera",
+      value: waiting.length,
+      note: "Aguardando liberação de vaga",
+      icon: Clock3,
+      section: "fila",
+      tone: "amber",
+    },
+    {
+      title: "Prontos para retirada",
+      value: ready.length,
+      note: "Serviços concluídos na fila",
+      icon: CheckCheck,
+      section: "fila",
+      tone: "green",
+    },
+  ];
+  const weekdays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setDate(date.getDate() - 6 + index);
+    const day = date.toLocaleDateString("en-CA", {
+      timeZone: "America/Sao_Paulo",
+    });
+    return {
+      label: date
+        .toLocaleDateString("pt-BR", {
+          weekday: "short",
+          timeZone: "America/Sao_Paulo",
+        })
+        .replace(".", ""),
+      date: date.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+      count: agendamentos.filter(
+        (a) =>
+          new Date(a.created_at).toLocaleDateString("en-CA", {
+            timeZone: "America/Sao_Paulo",
+          }) === day,
+      ).length,
+    };
+  });
+  const max = Math.max(1, ...weekdays.map((day) => day.count));
+  const totalWeek = weekdays.reduce((total, day) => total + day.count, 0);
+  function go(section: string) {
+    router.push(
+      section === "recepcao"
+        ? "/admin/dashboard/recepcao"
+        : "/admin/dashboard?secao=" + section,
+    );
+  }
   return (
-    <div className="space-y-6">
-      <div className="admin-metrics grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-        {kpis.map((k, i) => (
-          <motion.div
-            key={k.label}
-            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: reduceMotion ? 0 : i * 0.05, duration: 0.3 }}
+    <div className="workspace-overview">
+      <section className="overview-welcome">
+        <div className="overview-welcome-copy">
+          <span className="overview-kicker">
+            <span /> CONTROLE DA OPERAÇÃO
+          </span>
+          <h2>
+            Sua oficina,
+            <br />
+            em movimento<span>.</span>
+          </h2>
+          <p>
+            Do primeiro atendimento à entrega.
+            <br />
+            Tudo o que você precisa, no mesmo lugar.
+          </p>
+          <button type="button" onClick={() => go("recepcao")}>
+            <Plus size={16} /> Receber veículo <ArrowUpRight size={16} />
+          </button>
+        </div>
+        <div className="overview-welcome-art" aria-hidden="true">
+          <div />
+          <Image
+            src="/shellton-brake-3d.webp"
+            loading="eager"
+            alt=""
+            width={410}
+            height={410}
+          />
+          <span>SHELLTON / AUTO MECÂNICA</span>
+        </div>
+        <div className="overview-capacity">
+          <p>
+            OCUPAÇÃO DO PÁTIO <CarFront size={16} />
+          </p>
+          <div className="overview-capacity-value">
+            <strong>
+              {active.length}
+              <span>/{config.capacidade}</span>
+            </strong>
+            <span>veículos</span>
+          </div>
+          <div
+            className="overview-meter"
+            role="progressbar"
+            aria-label="Ocupação do pátio"
+            aria-valuenow={occupancy}
+            aria-valuemin={0}
+            aria-valuemax={100}
           >
-            <Card className={cn("admin-metric border p-4 sm:p-5", k.border)}>
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">{k.label}</p>
-                  <p className={cn("mt-2 text-3xl font-extrabold tracking-tight", k.tone)}>
-                    {k.value}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">{k.hint}</p>
-                </div>
-                <span
-                  className={cn(
-                    "admin-metric-icon flex size-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.04]",
-                    k.bg,
-                    k.tone
-                  )}
-                >
-                  <k.icon className="size-5" />
-                </span>
-              </div>
-            </Card>
-          </motion.div>
+            <span style={{ width: occupancy + "%" }} />
+          </div>
+          <p className="overview-capacity-note">
+            <span />
+            {free} vaga{free === 1 ? " livre" : "s livres"}
+          </p>
+          <button type="button" onClick={() => go("agenda")}>
+            Gerenciar capacidade <ArrowRight size={14} />
+          </button>
+        </div>
+      </section>
+      <div className="overview-metrics">
+        {metrics.map((item) => (
+          <button
+            key={item.title}
+            type="button"
+            data-tone={item.tone}
+            className="overview-metric"
+            onClick={() => go(item.section)}
+          >
+            <div>
+              <span>{item.title}</span>
+              <item.icon size={17} />
+            </div>
+            <strong>{item.value.toString().padStart(2, "0")}</strong>
+            <p>
+              {item.note}
+              <ArrowUpRight size={13} />
+            </p>
+          </button>
         ))}
       </div>
-
-      <div className="grid gap-6 sm:grid-cols-2">
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <CalendarClock className="size-5 text-primary" />
-            <h3 className="font-semibold text-foreground">Atividade recente</h3>
-          </div>
-          {recentes.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Nenhum agendamento ainda.
-            </p>
+      <div className="overview-columns">
+        <section className="overview-section">
+          <header>
+            <div>
+              <span className="overview-section-icon">
+                <CalendarClock size={18} />
+              </span>
+              <h3>Últimas solicitações</h3>
+            </div>
+            <button type="button" onClick={() => go("agendamentos")}>
+              Ver todas <ArrowUpRight size={14} />
+            </button>
+          </header>
+          {recent.length ? (
+            <div className="overview-recent">
+              {recent.map((item) => (
+                <div key={item.id}>
+                  <span className="overview-initial">
+                    {item.cliente_nome.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div>
+                    <strong>{item.cliente_nome}</strong>
+                    <p>{item.servico_nome}</p>
+                  </div>
+                  <div className="overview-row-meta">
+                    <Badge
+                      variant={
+                        item.status === "pendente" ||
+                        item.status === "em_espera"
+                          ? "warning"
+                          : item.status === "aprovado"
+                            ? "success"
+                            : "danger"
+                      }
+                    >
+                      {AGENDAMENTO_STATUS_LABEL[item.status]}
+                    </Badge>
+                    <small>{formatDateTime(item.created_at)}</small>
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
-            <div className="space-y-1">
-              {recentes.map((a) => (
-                <div
-                  key={a.id}
-                  className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-white/[0.04]"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {a.cliente_nome}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {a.servico_nome} · {formatDateTime(a.created_at)}
-                    </p>
+            <div className="overview-empty">
+              <Inbox size={28} />
+              <strong>Por aqui, tudo tranquilo.</strong>
+              <p>Novos pedidos de agendamento aparecerão aqui.</p>
+            </div>
+          )}
+        </section>
+        <section className="overview-section overview-week">
+          <header>
+            <div>
+              <span className="overview-section-icon">
+                <Activity size={18} />
+              </span>
+              <h3>Últimos 7 dias</h3>
+            </div>
+            <span className="overview-period">Agendamentos</span>
+          </header>
+          <div className="overview-week-total">
+            <strong>{totalWeek}</strong>
+            <span>solicitações recebidas</span>
+          </div>
+          <div
+            className="overview-chart"
+            role="img"
+            aria-label={weekdays
+              .map((day) => `${day.date}: ${day.count} solicitações`)
+              .join("; ")}
+          >
+            {weekdays.map((day, index) => (
+              <div key={day.date} title={`${day.date}: ${day.count}`}>
+                <div>
+                  <span
+                    data-today={index === 6}
+                    style={{
+                      height: day.count
+                        ? Math.max(7, (day.count / max) * 100) + "%"
+                        : "3px",
+                    }}
+                  />
+                </div>
+                <small>{day.label}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="overview-section">
+          <header>
+            <div>
+              <span className="overview-section-icon">
+                <Wrench size={18} />
+              </span>
+              <h3>No chão da oficina</h3>
+            </div>
+            <button type="button" onClick={() => go("fila")}>
+              Abrir fila <ArrowUpRight size={14} />
+            </button>
+          </header>
+          {active.length ? (
+            <div className="overview-recent">
+              {active.slice(0, 4).map((item, index) => (
+                <div key={item.id}>
+                  <span className="overview-position">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <div>
+                    <strong>{item.modelo}</strong>
+                    <p>{item.servico_nome}</p>
                   </div>
                   <Badge
                     variant={
-                      a.status === "pendente"
-                        ? "warning"
-                        : a.status === "aprovado"
-                          ? "success"
-                          : a.status === "em_espera"
-                            ? "warning"
-                            : "danger"
+                      item.status === "pronto"
+                        ? "success"
+                        : item.status === "em_manutencao"
+                          ? "info"
+                          : "secondary"
                     }
                   >
-                    {AGENDAMENTO_STATUS_LABEL[a.status] ?? a.status}
+                    {FILA_STATUS_LABEL[item.status]}
                   </Badge>
                 </div>
               ))}
             </div>
-          )}
-        </Card>
-
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Wrench className="size-5 text-primary" />
-            <h3 className="font-semibold text-foreground">Fila no momento</h3>
-          </div>
-          {ativa.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Nenhum veículo na fila.
-            </p>
           ) : (
-            <div className="space-y-1">
-              {ativa.slice(0, 6).map((f, i) => (
-                <div
-                  key={f.id}
-                  className="flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-white/[0.04]"
-                >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {f.cliente_nome}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {f.modelo} · {f.servico_nome}
-                    </p>
-                  </div>
-                  <span
-                    className={cn(
-                      "flex items-center gap-1 text-xs",
-                      f.status === "em_manutencao"
-                        ? "text-sky-400"
-                        : f.status === "pronto"
-                          ? "text-emerald-400"
-                          : "text-muted-foreground"
-                    )}
-                  >
-                    <Clock className="size-3" />
-                    {FILA_STATUS_LABEL[f.status]}
-                  </span>
-                </div>
-              ))}
+            <div className="overview-empty">
+              <CarFront size={28} />
+              <strong>O próximo atendimento começa aqui.</strong>
+              <p>A fila mostra os veículos em atendimento.</p>
             </div>
           )}
-        </Card>
+        </section>
+        <section className="overview-section overview-shortcuts">
+          <header>
+            <div>
+              <span className="overview-section-icon">
+                <ArrowUpRight size={18} />
+              </span>
+              <h3>Acesso rápido</h3>
+            </div>
+          </header>
+          {[
+            {
+              icon: CarFront,
+              label: "Recepção de veículos",
+              text: "Cadastro, histórico e ordens de serviço",
+              section: "recepcao",
+            },
+            {
+              icon: FileText,
+              label: "Documentos da oficina",
+              text: "Orçamentos, recibos e notas de serviço",
+              section: "documentos",
+            },
+            {
+              icon: CalendarDays,
+              label: "Agenda e disponibilidade",
+              text: "Dias, horários e capacidade de atendimento",
+              section: "agenda",
+            },
+          ].map((item) => (
+            <button
+              type="button"
+              key={item.section}
+              onClick={() => go(item.section)}
+            >
+              <span>
+                <item.icon size={18} />
+              </span>
+              <div>
+                <strong>{item.label}</strong>
+                <small>{item.text}</small>
+              </div>
+              <ArrowUpRight size={15} />
+            </button>
+          ))}
+        </section>
       </div>
-
-      <Card className="flex items-center justify-between border-emerald-500/15 bg-gradient-to-r from-emerald-500/[0.06] to-transparent p-5">
-        <div className="flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-400">
-            <CheckCircle2 className="size-5" />
-          </span>
-          <div>
-            <p className="text-sm font-medium text-foreground">
-              Total de aprovados
-            </p>
-            <p className="text-xs text-muted-foreground">
-              agendamentos confirmados até agora
-            </p>
-          </div>
-        </div>
-        <p className="text-2xl font-extrabold tracking-tight text-foreground">
-          {aprovados.length}
-        </p>
-      </Card>
     </div>
   );
 }

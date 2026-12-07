@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminConfirm } from "./use-admin-confirm";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Eye, EyeOff, Clock } from "lucide-react";
@@ -41,6 +43,7 @@ const EMPTY: FormState = {
 };
 
 export function PortfolioPanel() {
+  const { confirm, confirmationDialog } = useAdminConfirm();
   const { servicos } = useDB();
   const ordenados = [...servicos].sort((a, b) => a.ordem - b.ordem);
 
@@ -92,7 +95,14 @@ export function PortfolioPanel() {
   }
 
   async function remover(s: Servico) {
-    if (!confirm(`Excluir o serviço "${s.titulo}"?`)) return;
+    if (
+      !(await confirm({
+        title: "Excluir serviço?",
+        description: `O serviço “${s.titulo}” será excluído do portfólio. Essa ação é permanente.`,
+        confirmLabel: "Excluir serviço",
+      }))
+    )
+      return;
     try {
       await servicosApi.remove(s.id);
       toast.success("Serviço excluído.");
@@ -104,7 +114,9 @@ export function PortfolioPanel() {
   async function toggleAtivo(s: Servico) {
     try {
       await servicosApi.update(s.id, { ativo: !s.ativo });
-      toast.success(s.ativo ? "Serviço ocultado do site." : "Serviço publicado.");
+      toast.success(
+        s.ativo ? "Serviço ocultado do site." : "Serviço publicado.",
+      );
     } catch {
       toast.error("Erro ao atualizar visibilidade.");
     }
@@ -112,6 +124,7 @@ export function PortfolioPanel() {
 
   return (
     <div className="space-y-4">
+      {confirmationDialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-semibold text-foreground">
@@ -182,7 +195,7 @@ export function PortfolioPanel() {
         })}
 
         {ordenados.length === 0 && (
-          <Card className="col-span-full flex flex-col items-center gap-3 border-dashed p-10 text-center hover:border-white/[0.08]">
+          <Card className="col-span-full flex flex-col items-center gap-3 border-dashed p-10 text-center hover:border-border">
             <p className="text-sm text-muted-foreground">
               Nenhum serviço cadastrado.
             </p>
@@ -245,12 +258,10 @@ export function PortfolioPanel() {
                 <Input
                   id="ordem"
                   type="number"
-                inputMode="numeric"
+                  inputMode="numeric"
                   min={1}
                   value={form.ordem}
-                  onChange={(e) =>
-                    update("ordem", Number(e.target.value) || 1)
-                  }
+                  onChange={(e) => update("ordem", Number(e.target.value) || 1)}
                 />
               </div>
             </div>

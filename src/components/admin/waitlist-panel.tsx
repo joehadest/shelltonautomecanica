@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminConfirm } from "./use-admin-confirm";
+
 import { toast } from "sonner";
 import {
   ChevronUp,
@@ -23,6 +25,7 @@ import {
 import { resolveAgenda } from "@/lib/agenda-defaults";
 
 export function WaitlistPanel() {
+  const { confirm, confirmationDialog } = useAdminConfirm();
   const { agendamentos, fila, agendaConfig } = useDB();
   const lista = getListaEspera(agendamentos);
   const ativos = getFilaAtiva(fila);
@@ -35,7 +38,7 @@ export function WaitlistPanel() {
       toast.success(`${nome} entrou no atendimento ativo!`);
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Erro ao promover da espera."
+        err instanceof Error ? err.message : "Erro ao promover da espera.",
       );
     }
   }
@@ -49,7 +52,14 @@ export function WaitlistPanel() {
   }
 
   async function remover(id: string, nome: string) {
-    if (!confirm(`Remover ${nome} da lista de espera?`)) return;
+    if (
+      !(await confirm({
+        title: "Remover da lista de espera?",
+        description: `${nome} sairá da lista de espera e o agendamento será marcado como recusado.`,
+        confirmLabel: "Remover da espera",
+      }))
+    )
+      return;
     try {
       await agendamentosApi.setStatus(id, "recusado");
       toast.success("Removido da lista de espera.");
@@ -60,12 +70,16 @@ export function WaitlistPanel() {
 
   return (
     <div className="space-y-6">
+      {confirmationDialog}
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Lista de espera</h2>
+        <h2 className="text-lg font-semibold text-foreground">
+          Lista de espera
+        </h2>
         <Badge variant="warning">{lista.length}</Badge>
         <span className="text-sm text-muted-foreground">
           Pátio: {ativos.length}/{config.capacidade} ocupado
-          {vagasLivres > 0 && ` · ${vagasLivres} vaga${vagasLivres > 1 ? "s" : ""} livre${vagasLivres > 1 ? "s" : ""}`}
+          {vagasLivres > 0 &&
+            ` · ${vagasLivres} vaga${vagasLivres > 1 ? "s" : ""} livre${vagasLivres > 1 ? "s" : ""}`}
         </span>
       </div>
 
@@ -76,7 +90,7 @@ export function WaitlistPanel() {
       </p>
 
       {lista.length === 0 ? (
-        <Card className="flex flex-col items-center gap-2 border-dashed p-10 text-center hover:border-white/[0.08]">
+        <Card className="flex flex-col items-center gap-2 border-dashed p-10 text-center hover:border-border">
           <span className="flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-400">
             <Clock className="size-6" />
           </span>
@@ -87,7 +101,10 @@ export function WaitlistPanel() {
       ) : (
         <div className="space-y-3">
           {lista.map((a, idx) => (
-            <Card key={a.id} className="border-amber-500/25 bg-gradient-to-br from-amber-500/[0.05] to-transparent p-4">
+            <Card
+              key={a.id}
+              className="border-amber-500/25 bg-gradient-to-br from-amber-500/[0.05] to-transparent p-4"
+            >
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
                 <div className="flex items-center gap-3">
                   <div className="flex flex-col">

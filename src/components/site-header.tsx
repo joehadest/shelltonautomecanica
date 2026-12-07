@@ -48,7 +48,7 @@ export function SiteHeader() {
       <div
         className={cn(
           "mx-auto flex w-full workshop-wrap items-center justify-between transition-all duration-300",
-          scrolled ? "h-16" : "h-20"
+          scrolled ? "h-16" : "h-16 md:h-20"
         )}
       >
         <Link

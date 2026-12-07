@@ -2,10 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { clearAdminResume } from "@/lib/pwa-navigation";
 
 const supabase = createClient();
 
-let isAuthenticated = false;
+const initialAuth = { isAuthenticated: false, isReady: false };
+let auth = initialAuth;
+let revision = 0;
 let initialized = false;
 const listeners = new Set<() => void>();
 
@@ -17,13 +20,23 @@ function init() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
 
-  supabase.auth.getSession().then(({ data: { session } }) => {
-    isAuthenticated = !!session;
-    emit();
-  });
+  const request = revision;
+  supabase.auth
+    .getSession()
+    .then(({ data: { session } }) => {
+      if (request !== revision) return;
+      auth = { isAuthenticated: !!session, isReady: true };
+      emit();
+    })
+    .catch(() => {
+      if (request !== revision) return;
+      auth = { isAuthenticated: false, isReady: true };
+      emit();
+    });
 
   supabase.auth.onAuthStateChange((_event, session) => {
-    isAuthenticated = !!session;
+    revision++;
+    auth = { isAuthenticated: !!session, isReady: true };
     emit();
   });
 }
@@ -35,17 +48,16 @@ function subscribe(listener: () => void) {
 }
 
 export function useAuth() {
-  const authed = useSyncExternalStore(
+  return useSyncExternalStore(
     subscribe,
-    () => isAuthenticated,
-    () => false
+    () => auth,
+    () => initialAuth,
   );
-  return { isAuthenticated: authed };
 }
 
 export async function signIn(
   email: string,
-  password: string
+  password: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const { error } = await supabase.auth.signInWithPassword({
     email: email.trim(),
@@ -58,5 +70,6 @@ export async function signIn(
 }
 
 export async function signOut() {
+  clearAdminResume();
   await supabase.auth.signOut();
 }

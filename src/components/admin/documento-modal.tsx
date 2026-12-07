@@ -37,6 +37,7 @@ export function DocumentoModal({
     if (!open || !dialog) return;
     const overflow = document.body.style.overflow;
     dialog.showModal();
+    dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     document.body.style.overflow = "hidden";
     return () => {
       dialog.close();
@@ -47,7 +48,7 @@ export function DocumentoModal({
   return (
     <dialog
       ref={ref}
-      className={cn(styles.modal, wide && styles.modalWide)}
+      className={cn(styles.modal, "admin-modal", wide && styles.modalWide)}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {

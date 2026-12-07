@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { AdminThemeSettings } from "./admin-theme";
 import {
   Bell,
   BellOff,
@@ -108,6 +109,7 @@ export function ConfigPanel() {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
+      <AdminThemeSettings />
       {/* Push */}
       <Card>
         <CardHeader>

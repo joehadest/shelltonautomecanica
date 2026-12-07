@@ -32,7 +32,7 @@ export interface BadgeProps
 
 function Badge({ className, variant, ...props }: BadgeProps) {
   return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
+    <div data-ui="badge" data-variant={variant ?? "default"} className={cn(badgeVariants({ variant }), className)} {...props} />
   );
 }
 

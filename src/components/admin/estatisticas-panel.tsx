@@ -119,14 +119,14 @@ export function EstatisticasPanel() {
       </p>
 
       <StatForm
-        key={hero.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")}
+        key={"hero:" + hero.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")}
         title="Topo da página (hero)"
         description="Os 4 números abaixo do título principal."
         items={hero}
       />
 
       <StatForm
-        key={sobre.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")}
+        key={"sobre:" + sobre.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")}
         title="Seção Quem somos"
         description="Destaque no card lateral da seção sobre a oficina."
         items={sobre}

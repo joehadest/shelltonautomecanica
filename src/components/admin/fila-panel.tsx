@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminConfirm } from "./use-admin-confirm";
+
 import { toast } from "sonner";
 import { motion, useReducedMotion } from "motion/react";
 import {
@@ -22,6 +24,7 @@ import { formatDateTime } from "@/lib/utils";
 import { FILA_STATUS_LABEL, type FilaStatus } from "@/lib/types";
 
 export function FilaPanel() {
+  const { confirm, confirmationDialog } = useAdminConfirm();
   const { fila, agendaConfig } = useDB();
   const reduceMotion = useReducedMotion();
   const ativa = getFilaAtiva(fila);
@@ -46,7 +49,14 @@ export function FilaPanel() {
   }
 
   async function finalizar(nome: string, id: string) {
-    if (!confirm(`Finalizar o serviço de ${nome}? Ele sairá da fila ativa.`))
+    if (
+      !(await confirm({
+        title: "Finalizar atendimento?",
+        description: `O serviço de ${nome} será finalizado e o veículo sairá da fila ativa. O registro continuará no histórico.`,
+        confirmLabel: "Finalizar atendimento",
+        destructive: false,
+      }))
+    )
       return;
     try {
       await filaApi.finalizar(id);
@@ -57,7 +67,14 @@ export function FilaPanel() {
   }
 
   async function remover(id: string) {
-    if (!confirm("Remover este registro do histórico?")) return;
+    if (
+      !(await confirm({
+        title: "Remover registro?",
+        description:
+          "Este atendimento será removido do histórico. Essa ação é permanente.",
+      }))
+    )
+      return;
     try {
       await filaApi.remove(id);
       toast.success("Registro removido.");
@@ -68,6 +85,7 @@ export function FilaPanel() {
 
   return (
     <div className="space-y-10">
+      {confirmationDialog}
       <WaitlistPanel />
 
       <div className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/10 via-primary/[0.04] to-transparent px-4 py-3.5 text-sm text-muted-foreground shadow-[0_0_24px_rgba(239,68,68,0.06)]">
@@ -80,14 +98,12 @@ export function FilaPanel() {
 
       <div>
         <div className="mb-3 flex items-center gap-2">
-          <h2 className="text-lg font-semibold text-foreground">
-            Fila ativa
-          </h2>
+          <h2 className="text-lg font-semibold text-foreground">Fila ativa</h2>
           <Badge>{ativa.length}</Badge>
         </div>
 
         {ativa.length === 0 ? (
-          <Card className="flex flex-col items-center gap-2 border-dashed p-10 text-center hover:border-white/[0.08]">
+          <Card className="flex flex-col items-center gap-2 border-dashed p-10 text-center hover:border-border">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-secondary/60 text-muted-foreground">
               <Car className="size-6" />
             </span>
@@ -102,7 +118,10 @@ export function FilaPanel() {
                 key={item.id}
                 initial={reduceMotion ? false : { opacity: 0, x: -6 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: reduceMotion ? 0 : idx * 0.035, duration: 0.25 }}
+                transition={{
+                  delay: reduceMotion ? 0 : idx * 0.035,
+                  duration: 0.25,
+                }}
               >
                 <Card className="p-4">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
@@ -140,8 +159,10 @@ export function FilaPanel() {
                       </p>
                       <p className="text-sm text-muted-foreground">
                         {item.modelo} ·{" "}
-                        <span className="font-mono uppercase">{item.placa}</span> ·{" "}
-                        {item.servico_nome}
+                        <span className="font-mono uppercase">
+                          {item.placa}
+                        </span>{" "}
+                        · {item.servico_nome}
                       </p>
                     </div>
 
@@ -190,11 +211,11 @@ export function FilaPanel() {
           </p>
         ) : (
           <Card className="overflow-hidden p-0">
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-border">
               {historico.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-white/[0.03]"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-secondary/60"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">

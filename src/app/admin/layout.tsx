@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { AdminViewport } from "@/components/admin/admin-viewport";
+import { cookies } from "next/headers";
+import { AdminThemeProvider } from "@/components/admin/admin-theme";
+import "./admin.css";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -11,15 +14,19 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const theme =
+    (await cookies()).get("shellton-admin-theme")?.value === "dark"
+      ? "dark"
+      : "light";
   return (
-    <div className="admin-shell min-h-full w-full min-w-0 max-w-full overflow-x-hidden">
+    <AdminThemeProvider initialTheme={theme}>
       <AdminViewport />
       {children}
-    </div>
+    </AdminThemeProvider>
   );
 }

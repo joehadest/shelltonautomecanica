@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
+import { Suspense } from "react";
+import { PwaResume } from "@/components/pwa-resume";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -47,13 +49,11 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-title" content="Shellton" />
       </head>
       <body className="min-h-full max-w-full overflow-x-clip flex flex-col bg-background text-foreground">
+        <Suspense fallback={null}>
+          <PwaResume />
+        </Suspense>
         {children}
-        <Toaster
-          position="top-right"
-          theme="dark"
-          richColors
-          closeButton
-        />
+        <Toaster position="top-right" theme="dark" richColors closeButton />
       </body>
     </html>
   );
