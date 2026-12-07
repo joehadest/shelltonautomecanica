@@ -417,6 +417,44 @@
   display: grid;
   gap: 16px;
 }
+.servicePrompt {
+  padding: 14px 16px;
+  border: 1px solid var(--admin-danger-line);
+  border-radius: 12px;
+  background: var(--admin-danger-bg);
+}
+.servicePrompt .hint {
+  margin: 4px 0 0 30px;
+}
+.serviceSummary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--reception-line);
+  border-radius: 12px;
+  background: var(--admin-soft);
+}
+.serviceSummary > svg {
+  color: var(--primary);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.serviceSummary strong,
+.itemList strong {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.serviceSummary strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 600;
+}
+.serviceSummary .hint {
+  margin-top: 5px;
+}
 .item .sectionHeading {
   align-items: center;
 }

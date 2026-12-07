@@ -98,6 +98,59 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
         await db.query(`select public.${name}(${placeholders}) as result`, args)
       ).rows[0].result;
     };
+    // The quick service flow writes completed visits through the existing RPC.
+    // Keep every description/date/km on its own visit without leaving an open OS.
+    const servicedVehicle = await rpc("oficina_salvar_veiculo", [
+      {
+        placa: "TST1A23",
+        modelo: "Veículo de teste",
+        telefone: "11977776666",
+      },
+    ]);
+    const serviceIds = [randomUUID(), randomUUID()];
+    const serviceDescription =
+      "Troca de óleo e filtro\nConferência dos níveis e teste final.";
+    for (const [index, serviceId] of serviceIds.entries()) {
+      const payload = {
+        id: serviceId,
+        veiculo_id: servicedVehicle,
+        data: `2026-0${index + 1}-12T12:00:00Z`,
+        km: 40000 + index * 10000,
+        status: "entregue",
+        observacoes: "Serviço realizado e conferido.",
+        itens: [
+          {
+            tipo: "servico",
+            descricao: serviceDescription,
+            valor: 0,
+            garantia_dias: 0,
+          },
+        ],
+      };
+      await rpc("oficina_criar_os", [payload]);
+      await rpc("oficina_criar_os", [payload]);
+    }
+    const serviceHistory = await rpc("oficina_detalhe", [servicedVehicle]);
+    assert.equal(serviceHistory.visitas.length, 2);
+    assert.equal(serviceHistory.visitas[0].id, serviceIds[1]);
+    assert.equal(serviceHistory.visitas[0].km, 50000);
+    assert.ok(serviceHistory.visitas[0].data.startsWith("2026-02-12"));
+    for (const service of serviceHistory.visitas) {
+      assert.equal(service.status, "entregue");
+      assert.ok(service.concluida_em);
+      assert.equal(service.itens[0].descricao, serviceDescription);
+      assert.equal(service.valor, 0);
+    }
+    const serviceSearch = await rpc("oficina_buscar", ["TST1A23", "placa"]);
+    assert.equal(
+      serviceSearch[0].ultima_visita.itens[0].descricao,
+      serviceDescription,
+    );
+    assert.ok(
+      !(await rpc("oficina_painel", [])).ativos.some(
+        (visit) => visit.veiculo_id === servicedVehicle,
+      ),
+    );
     const input = {
       placa: "abc-1234",
       modelo: "Gol",
@@ -171,7 +224,7 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
         {
           ...input,
           placa: "ABC1D23",
-        trocar_proprietario: true,
+          trocar_proprietario: true,
           chassi: "",
           telefone: "21977776666",
           nome: "Cliente duplicado",
@@ -269,7 +322,10 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
         consentimento_whatsapp: true,
       },
     ]);
-    assert.equal((await rpc("oficina_detalhe",[id])).cliente.id,current.cliente.id);
+    assert.equal(
+      (await rpc("oficina_detalhe", [id])).cliente.id,
+      current.cliente.id,
+    );
     await rpc("oficina_marcar_contato", [reminder.id]);
     assert.equal((await rpc("oficina_painel", [])).lembretes.length, 0);
     const attachmentId = randomUUID();

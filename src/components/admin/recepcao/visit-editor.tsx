@@ -36,17 +36,21 @@ const newItem = (): DraftItem => ({
 
 export function VisitEditor({
   vehicle,
+  completedService = false,
   onClose,
   onSaved,
 }: {
   vehicle: VeiculoDetalhe;
+  completedService?: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const [id] = useState(() => crypto.randomUUID());
   const [date, setDate] = useState(localDate());
   const [km, setKm] = useState("");
-  const [status, setStatus] = useState<OsStatus>("na_oficina");
+  const [status, setStatus] = useState<OsStatus>(
+    completedService ? "entregue" : "na_oficina",
+  );
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<DraftItem[]>(() => [newItem()]);
   const [confirmed, setConfirmed] = useState(false);
@@ -66,6 +70,10 @@ export function VisitEditor({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError("");
+    if (items.some((item) => !item.descricao.trim()))
+      return setError(
+        "Descreva o serviço realizado ou a peça utilizada em cada item.",
+      );
     if (lowerKm && !confirmed)
       return setError("Confira e confirme a diferença de quilometragem.");
     if (remind && !reminderDate && !reminderKm)
@@ -82,7 +90,7 @@ export function VisitEditor({
         km_confirmado: lowerKm && confirmed,
         itens: items.map((item) => ({
           tipo: item.tipo,
-          descricao: item.descricao,
+          descricao: item.descricao.trim(),
           valor: currencyToNumber(item.valor),
           garantia_dias: Number(item.garantia || 0),
         })),
@@ -113,7 +121,9 @@ export function VisitEditor({
       onClose={() => {
         if (!busy) onClose();
       }}
-      title="Nova visita / OS"
+      title={
+        completedService ? "Registrar serviço realizado" : "Nova visita / OS"
+      }
       description={vehicle.placa + " · " + vehicle.modelo}
       footer={
         <>
@@ -121,14 +131,124 @@ export function VisitEditor({
             Cancelar
           </Button>
           <Button type="submit" form="visit-form" disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <Save />} Registrar
-            visita
+            {busy ? <Loader2 className="animate-spin" /> : <Save />}
+            {completedService
+              ? "Salvar serviço no histórico"
+              : "Registrar visita"}
           </Button>
         </>
       }
     >
       <form id="visit-form" onSubmit={save}>
         <fieldset disabled={busy} className={styles.form}>
+          {completedService && (
+            <p className={styles.hint}>
+              Anote o que foi feito no carro. O registro fica vinculado a esta
+              visita, mesmo se o veículo mudar de dono. Por padrão, o
+              atendimento será salvo como entregue.
+            </p>
+          )}
+          <div className={styles.sectionHeading}>
+            <h3>
+              {completedService
+                ? "O que foi feito no carro?"
+                : "Serviços e peças"}
+            </h3>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={items.length >= 100}
+              onClick={() => setItems((current) => [...current, newItem()])}
+            >
+              <Plus /> Adicionar item
+            </Button>
+          </div>
+          {items.map((item, index) => (
+            <div key={item.id} className={styles.item}>
+              <div className={styles.sectionHeading}>
+                <strong>Item {index + 1}</strong>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={"Remover item " + (index + 1)}
+                  disabled={items.length === 1}
+                  onClick={() =>
+                    setItems((current) =>
+                      current.filter((value) => value.id !== item.id),
+                    )
+                  }
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+              <label className={styles.field}>
+                {item.tipo === "servico"
+                  ? completedService
+                    ? "Serviço realizado"
+                    : "Descrição do serviço"
+                  : "Peça / produto utilizado"}
+                <Textarea
+                  required
+                  maxLength={300}
+                  rows={3}
+                  autoCapitalize="sentences"
+                  aria-label={
+                    (item.tipo === "servico"
+                      ? "Descrição do serviço "
+                      : "Descrição da peça ") +
+                    (index + 1)
+                  }
+                  value={item.descricao}
+                  placeholder="Ex.: Troca de óleo e filtro"
+                  onChange={(event) =>
+                    updateItem(item.id, { descricao: event.target.value })
+                  }
+                />
+              </label>
+              <div className={styles.itemGrid}>
+                <label className={styles.field}>
+                  Tipo
+                  <Select
+                    value={item.tipo}
+                    onChange={(event) =>
+                      updateItem(item.id, {
+                        tipo: event.target.value as ItemOS["tipo"],
+                      })
+                    }
+                  >
+                    <option value="servico">Serviço</option>
+                    <option value="peca">Peça / produto</option>
+                  </Select>
+                </label>
+                <label className={styles.field}>
+                  Valor (R$) <span>opcional · em branco = R$ 0,00</span>
+                  <MaskedInput
+                    mask="currency"
+                    value={item.valor}
+                    placeholder="0,00"
+                    onValueChange={(value) =>
+                      updateItem(item.id, { valor: value })
+                    }
+                  />
+                </label>
+                <label className={styles.field}>
+                  Garantia (dias)
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={3650}
+                    value={item.garantia}
+                    onChange={(event) =>
+                      updateItem(item.id, { garantia: event.target.value })
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          ))}
           <div className={styles.twoColumns}>
             <label className={styles.field}>
               Data da visita
@@ -191,93 +311,8 @@ export function VisitEditor({
               ))}
             </Select>
           </label>
-          <div className={styles.sectionHeading}>
-            <h3>Serviços e peças</h3>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={items.length >= 100}
-              onClick={() => setItems((current) => [...current, newItem()])}
-            >
-              <Plus /> Adicionar item
-            </Button>
-          </div>
-          {items.map((item, index) => (
-            <div key={item.id} className={styles.item}>
-              <div className={styles.sectionHeading}>
-                <strong>Item {index + 1}</strong>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  aria-label={"Remover item " + (index + 1)}
-                  disabled={items.length === 1}
-                  onClick={() =>
-                    setItems((current) =>
-                      current.filter((value) => value.id !== item.id),
-                    )
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-              <label className={styles.field}>
-                Descrição
-                <Input
-                  required
-                  maxLength={300}
-                  value={item.descricao}
-                  placeholder="Ex.: Troca de óleo e filtro"
-                  onChange={(event) =>
-                    updateItem(item.id, { descricao: event.target.value })
-                  }
-                />
-              </label>
-              <div className={styles.itemGrid}>
-                <label className={styles.field}>
-                  Tipo
-                  <Select
-                    value={item.tipo}
-                    onChange={(event) =>
-                      updateItem(item.id, {
-                        tipo: event.target.value as ItemOS["tipo"],
-                      })
-                    }
-                  >
-                    <option value="servico">Serviço</option>
-                    <option value="peca">Peça / produto</option>
-                  </Select>
-                </label>
-                <label className={styles.field}>
-                  Valor (R$)
-                  <MaskedInput
-                    mask="currency"
-                    value={item.valor}
-                    placeholder="0,00"
-                    onValueChange={(value) =>
-                      updateItem(item.id, { valor: value })
-                    }
-                  />
-                </label>
-                <label className={styles.field}>
-                  Garantia (dias)
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={3650}
-                    value={item.garantia}
-                    onChange={(event) =>
-                      updateItem(item.id, { garantia: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-          ))}
           <label className={styles.field}>
-            Observações
+            Observações do atendimento <span>opcional</span>
             <Textarea
               maxLength={5000}
               value={notes}

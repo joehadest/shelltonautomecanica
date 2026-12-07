@@ -59,7 +59,9 @@ export function ReceptionPanel({
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<VeiculoDetalhe | null>(null);
   const [opening, setOpening] = useState(false);
-  const [editor, setEditor] = useState<"new" | "edit" | "visit" | null>(null);
+  const [editor, setEditor] = useState<
+    "new" | "edit" | "visit" | "service" | null
+  >(null);
   const [view, setView] = useState<
     "recepcao" | "oficina" | "lembretes" | "retornos"
   >("recepcao");
@@ -179,15 +181,19 @@ export function ReceptionPanel({
     setPanel(data);
     if (vehicle) setSelected(vehicle);
   }
-  async function savedVehicle(id: string) {
+  async function savedVehicle(id: string, registerService = false) {
     await refresh(id);
-    setEditor(null);
+    setEditor(registerService ? "service" : null);
     toast.success("Cadastro salvo.");
   }
   async function savedVisit() {
     await refresh();
     setEditor(null);
-    toast.success("Visita registrada no histórico.");
+    toast.success(
+      editor === "service"
+        ? "Serviço realizado salvo no histórico."
+        : "Visita registrada no histórico.",
+    );
   }
   async function markContact(id: string) {
     try {
@@ -250,6 +256,7 @@ export function ReceptionPanel({
               vehicle={selected}
               onEdit={() => setEditor("edit")}
               onVisit={() => setEditor("visit")}
+              onService={() => setEditor("service")}
               onChanged={refresh}
               onBack={() => {
                 setSelected(null);
@@ -722,9 +729,11 @@ export function ReceptionPanel({
               onSaved={savedVehicle}
             />
           )}
-          {editor === "visit" && selected && (
+          {(editor === "visit" || editor === "service") && selected && (
             <VisitEditor
+              key={editor}
               vehicle={selected}
+              completedService={editor === "service"}
               onClose={() => setEditor(null)}
               onSaved={savedVisit}
             />

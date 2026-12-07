@@ -18,6 +18,7 @@ import {
   UserRound,
   CarFront,
   ChevronRight,
+  Wrench,
 } from "lucide-react";
 import { useDB } from "@/lib/store";
 import { toast } from "sonner";
@@ -247,12 +248,14 @@ export function VehicleDetail({
   onBack,
   onEdit,
   onVisit,
+  onService,
   onChanged,
 }: {
   vehicle: VeiculoDetalhe;
   onBack: () => void;
   onEdit: () => void;
   onVisit: () => void;
+  onService: () => void;
   onChanged: () => Promise<void>;
 }) {
   const { fila } = useDB();
@@ -282,6 +285,11 @@ export function VehicleDetail({
     attachment: Anexo;
   } | null>(null);
   const active = vehicle.visitas.find((visit) => visit.status !== "entregue");
+  const lastServiceVisit = vehicle.visitas.find(
+    (visit) =>
+      (visit.status === "pronto" || visit.status === "entregue") &&
+      visit.itens.some((item) => item.tipo === "servico"),
+  );
   const lastKm =
     vehicle.visitas.map((visit) => visit.km).find((km) => km !== null) ?? null;
   const reminder = vehicle.lembretes.find((item) => !item.enviado);
@@ -443,7 +451,14 @@ export function VehicleDetail({
           </div>
         </div>
         <div className={styles.actions}>
-          <Button onClick={onVisit} disabled={Boolean(active)}>
+          <Button onClick={onService} disabled={Boolean(active)}>
+            <Wrench /> Registrar serviço realizado
+          </Button>
+          <Button
+            variant="outline"
+            onClick={onVisit}
+            disabled={Boolean(active)}
+          >
             <Plus /> Nova visita / OS
           </Button>
           <Button variant="outline" onClick={onEdit}>
@@ -460,6 +475,24 @@ export function VehicleDetail({
           <p className={styles.hint}>
             Há uma OS aberta. Atualize seu andamento no histórico abaixo.
           </p>
+        )}
+        {lastServiceVisit && (
+          <div className={styles.serviceSummary}>
+            <Wrench size={20} aria-hidden="true" />
+            <div>
+              <p className={styles.eyebrow}>Último serviço realizado</p>
+              <strong>
+                {lastServiceVisit.itens
+                  .filter((item) => item.tipo === "servico")
+                  .map((item) => item.descricao)
+                  .join(" · ")}
+              </strong>
+              <p className={styles.hint}>
+                {displayDate(lastServiceVisit.data)} ·{" "}
+                {kmLabel(lastServiceVisit.km)}
+              </p>
+            </div>
+          </div>
         )}
         {vehicle.placas.length > 0 && (
           <p className={styles.hint}>
@@ -607,10 +640,11 @@ export function VehicleDetail({
               <History size={28} />
               <h3>O histórico começa no primeiro atendimento.</h3>
               <p>
-                Registre a visita para guardar serviços, peças, km e valores.
+                Anote o que foi feito no carro para consultar os serviços em
+                cada retorno.
               </p>
-              <Button onClick={onVisit}>
-                <Plus /> Registrar primeira visita
+              <Button onClick={onService}>
+                <Wrench /> Registrar primeiro serviço
               </Button>
             </div>
           )}

@@ -58,6 +58,13 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ## Recepção
 
+No cadastro rápido, marque **Registrar um serviço realizado neste carro** para continuar
+direto para a anotação após salvar. Em um veículo já cadastrado, use **Registrar serviço
+realizado**. Informe o que foi feito, a data e, se desejar, o km, as peças, os valores e
+as observações. Esse fluxo registra uma visita entregue por padrão; o último serviço
+aparece no cadastro e cada atendimento fica no histórico. Para abrir um atendimento em
+andamento, use **Nova visita / OS**.
+
 Execute `db/migrations/20261206_recepcao.sql` no SQL Editor do Supabase. A migração é repetível, cria as tabelas com RLS e o bucket privado `oficina-anexos`. Não é necessária uma chave de serviço no navegador.
 
 A instalação autoriza as contas já existentes em `auth.users`. Novas contas precisam ser autorizadas pelo responsável do projeto, inserindo o UUID do usuário em `public.oficina_operadores`. O cadastro público de uma conta não concede acesso aos dados da recepção.

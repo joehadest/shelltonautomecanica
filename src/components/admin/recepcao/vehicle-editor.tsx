@@ -28,7 +28,7 @@ export function VehicleEditor({
   plate?: string;
   seed?: Partial<VeiculoForm>;
   onClose: () => void;
-  onSaved: (id: string) => Promise<void>;
+  onSaved: (id: string, registerService?: boolean) => Promise<void>;
 }) {
   const [form, setForm] = useState<VeiculoForm>(() => ({
     id: vehicle?.id,
@@ -49,6 +49,7 @@ export function VehicleEditor({
     ...seed,
   }));
   const [expanded, setExpanded] = useState(Boolean(vehicle));
+  const [registerService, setRegisterService] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   function update<K extends keyof VeiculoForm>(key: K, value: VeiculoForm[K]) {
@@ -68,7 +69,7 @@ export function VehicleEditor({
     setBusy(true);
     try {
       const id = await receptionApi.saveVehicle(form);
-      await onSaved(id);
+      await onSaved(id, !vehicle && registerService);
     } catch (error) {
       setError(
         error instanceof Error
@@ -94,8 +95,8 @@ export function VehicleEditor({
             Cancelar
           </Button>
           <Button type="submit" form="vehicle-form" disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <Save />} Salvar
-            cadastro
+            {busy ? <Loader2 className="animate-spin" /> : <Save />}
+            {registerService ? "Salvar e registrar serviço" : "Salvar cadastro"}
           </Button>
         </>
       }
@@ -182,6 +183,23 @@ export function VehicleEditor({
               O cliente autorizou receber lembretes da oficina pelo WhatsApp.
             </span>
           </label>
+          {!vehicle && (
+            <div className={styles.servicePrompt}>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={registerService}
+                  onChange={(event) => setRegisterService(event.target.checked)}
+                  aria-describedby="register-service-hint"
+                />
+                Registrar um serviço realizado neste carro
+              </label>
+              <p id="register-service-hint" className={styles.hint}>
+                Após salvar o cadastro, anote o serviço, a data e o km para
+                guardar no histórico.
+              </p>
+            </div>
+          )}
           <button
             className={styles.textButton}
             type="button"
