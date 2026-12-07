@@ -709,186 +709,311 @@
 }
 .paper {
   background: #fff;
-  color: #27272a;
-  border-radius: 8px;
-  padding: 20px;
+  color: #20272b;
+  border-radius: 7px;
+  padding: 24px;
+  border-top: 4px solid #20272b;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 11px;
-  line-height: 1.65;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
+  line-height: 1.6;
+  box-shadow: 0 6px 20px #00000014;
   overflow-wrap: anywhere;
 }
 .paperHeader {
-  border-bottom: 3px solid #e11d2a;
-  padding-bottom: 16px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid #dde2e5;
 }
 .paperBrand {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 15px;
 }
 .paperBrand img {
-  width: 44px;
-  height: 44px;
+  width: 64px;
+  height: 56px;
   object-fit: contain;
   flex-shrink: 0;
-  background: #18181b;
-  border-radius: 6px;
-  padding: 4px;
 }
 .paperBrand strong {
   font-size: 12px;
-  line-height: 1.4;
+  font-weight: 700;
+  color: #20272b;
+  line-height: 1.35;
   display: block;
-  color: #18181b;
 }
 .paperBrand p {
-  color: #71717a;
-  font-size: 10px;
-  margin-top: 2px;
+  font-size: 9px;
+  color: #677177;
+  margin-top: 3px;
 }
-.paperTitle {
-  margin-top: 16px;
-  font-size: 15px;
+.paperDocumentHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+  margin: 20px 0 17px;
+}
+.paper .paperTitle {
+  font-size: 23px;
   font-weight: 700;
-  color: #b91c1c;
-  text-transform: uppercase;
-  letter-spacing: 0.025em;
+  color: #20272b;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
 }
 .paperNotice {
-  font-size: 9px;
-  color: #71717a;
+  color: #677177;
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  margin-top: 6px;
+}
+.paperDate {
+  text-align: right;
+  white-space: nowrap;
+  padding-top: 3px;
+}
+.paperDate span {
+  display: block;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #677177;
+}
+.paperDate strong {
+  display: block;
+  font-size: 10px;
+  margin-top: 5px;
 }
 .paperClient {
   display: grid;
-  gap: 4px;
-  padding: 14px;
-  background: #f4f4f5;
-  border-radius: 6px;
-  margin-top: 18px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 10px;
 }
-.paperClient span {
-  color: #52525b;
+.paperClient > section {
+  padding: 13px;
+  border: 1px solid #dde2e5;
+  background: #f6f8f9;
+  border-radius: 6px;
+}
+.paperClient small {
+  display: block;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #677177;
+  margin-bottom: 5px;
+}
+.paperClient strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #20272b;
+}
+.paperClient p {
+  color: #677177;
+  margin-top: 4px;
+  font-size: 9px;
+}
+.paperClient .paperPlate {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cb2338;
+  letter-spacing: 0.05em;
 }
 .paperSection {
-  margin-top: 18px;
+  margin-top: 20px;
 }
-.paperSection h3 {
+.paperSection h3,
+.paperClosing h3 {
   font-size: 10px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 8px;
+  color: #20272b;
+  margin-bottom: 9px;
+}
+.paperSection h3 {
+  border-left: 3px solid #cb2338;
+  padding-left: 7px;
 }
 .tableScroll {
   overflow-x: auto;
-  border: 1px solid #e4e4e7;
-  border-radius: 5px;
+  border-radius: 3px;
 }
 .paper table {
   border-collapse: collapse;
   width: 100%;
-  min-width: 310px;
-  font-size: 10px;
+  min-width: 300px;
+  font-size: 9px;
 }
 .paper th {
-  background: #e11d2a;
-  color: white;
-  font-weight: 600;
+  font-size: 7px;
+  text-transform: uppercase;
+  background: #ecf0f2;
+  color: #677177;
+  font-weight: 700;
 }
 .paper th,
 .paper td {
-  padding: 8px;
+  padding: 8px 7px;
   text-align: right;
-  border-bottom: 1px solid #e4e4e7;
+  border-bottom: 1px solid #dde2e5;
 }
 .paper th:first-child,
 .paper td:first-child {
   text-align: left;
 }
 .paper th:nth-child(2) {
-  width: 42px;
+  width: 34px;
+  text-align: center;
+}
+.paper td:nth-child(2) {
+  text-align: center;
 }
 .paper th:nth-child(n + 3) {
-  width: 72px;
+  width: 75px;
 }
 .paper td:nth-child(n + 2) {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.paper tbody tr:nth-child(even) {
-  background: #fafafa;
-}
-.paper tfoot {
-  background: #f4f4f5;
+.paper td:last-child {
   font-weight: 700;
 }
-.paperTotals {
-  margin-top: 18px;
+.paper tbody tr:nth-child(even) {
+  background: #f9fafb;
+}
+.paper tfoot {
+  background: #f6f8f9;
+  font-weight: 600;
+  color: #677177;
+}
+.paperClosing {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 22px;
+}
+.paperClosing > section {
+  padding-top: 5px;
+}
+.paperClosing h3 {
+  font-size: 8px;
+  text-transform: uppercase;
+  color: #677177;
+  letter-spacing: 0.04em;
+}
+.paperObservations {
+  white-space: pre-wrap;
+  color: #677177;
+  font-size: 10px;
+  line-height: 1.7;
+}
+.paperTotals {
+  border: 1px solid #dde2e5;
+  border-radius: 6px;
+  padding: 13px;
+  display: grid;
+  gap: 7px;
+  background: #f6f8f9;
 }
 .paperTotals > div {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  font-size: 9px;
+  color: #677177;
 }
-.paperGrandTotal {
-  border-top: 1px solid #d4d4d8;
-  padding-top: 10px;
+.paperTotals strong {
+  color: #20272b;
+  font-variant-numeric: tabular-nums;
+}
+.paperTotals .paperGrandTotal {
+  border-top: 2px solid #cb2338;
+  padding-top: 11px;
   margin-top: 4px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #b91c1c;
 }
-.paperObservations {
-  white-space: pre-wrap;
-  background: #fafafa;
-  padding: 12px;
-  border-radius: 6px;
+.paperGrandTotal > span {
+  font-size: 8px;
+  font-weight: 700;
+}
+.paperGrandTotal > strong {
+  font-size: 18px;
+  color: #cb2338;
+  letter-spacing: -0.04em;
 }
 .signatures {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 22px;
 }
 .signature {
-  border: 1px solid #d4d4d8;
-  border-radius: 6px;
-  padding: 10px;
+  padding-top: 4px;
   text-align: center;
 }
 .signatureSpace {
   display: grid;
   place-items: center;
-  height: 52px;
-  font-size: 9px;
-  color: #71717a;
+  height: 60px;
+  font-size: 8px;
+  color: #9ba2a6;
 }
 .signatureSpace img {
   max-width: 100%;
-  max-height: 48px;
+  max-height: 49px;
   object-fit: contain;
 }
 .signature > p {
-  border-top: 1px solid #d4d4d8;
+  border-top: 1px solid #acb5ba;
   padding-top: 7px;
-  margin-top: 6px;
   font-size: 9px;
+  font-weight: 600;
 }
 .signature small {
   font-size: 8px;
-  color: #71717a;
+  color: #677177;
 }
 .paperFooter {
-  text-align: center;
-  color: #71717a;
-  font-size: 9px;
-  line-height: 1.6;
-  border-top: 1px solid #e4e4e7;
-  margin-top: 18px;
-  padding-top: 12px;
+  color: #677177;
+  font-size: 8px;
+  border-top: 1px solid #dde2e5;
+  margin-top: 20px;
+  padding-top: 10px;
+}
+@media (max-width: 639px) {
+  .paper {
+    padding: 16px;
+  }
+  .paperBrand {
+    gap: 10px;
+  }
+  .paperBrand img {
+    width: 48px;
+    height: 42px;
+  }
+  .paperDocumentHeading {
+    gap: 10px;
+  }
+  .paper .paperTitle {
+    font-size: 20px;
+  }
+  .paperClient {
+    gap: 7px;
+  }
+  .paperClient > section {
+    padding: 10px;
+  }
+  .paperClosing {
+    gap: 10px;
+  }
+  .paperTotals {
+    padding: 10px;
+  }
+  .paperGrandTotal > strong {
+    font-size: 16px;
+  }
 }
 .modal {
   --doc-line: var(--admin-line);

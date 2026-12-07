@@ -1,26 +1,24 @@
 import type { ConfiguracaoEmpresa } from "./types";
 
-export const DEFAULT_LOGO_PATH = "/shellton-logo.png";
+export const DEFAULT_LOGO_PATH = "/shellton-logo-pdf.png";
 
 let cachedDefaultLogo: string | null | undefined;
 
 /** Logo do admin ou, em fallback, o arquivo público do site. */
 export async function resolveLogoForPdf(
-  empresa: ConfiguracaoEmpresa
+  empresa: ConfiguracaoEmpresa,
 ): Promise<string | null> {
   if (empresa.logo_base64) return empresa.logo_base64;
 
   if (cachedDefaultLogo !== undefined) return cachedDefaultLogo;
 
   if (typeof window === "undefined") {
-    cachedDefaultLogo = null;
     return null;
   }
 
   try {
     const res = await fetch(DEFAULT_LOGO_PATH);
     if (!res.ok) {
-      cachedDefaultLogo = null;
       return null;
     }
     const blob = await res.blob();
@@ -33,7 +31,6 @@ export async function resolveLogoForPdf(
     cachedDefaultLogo = dataUrl;
     return dataUrl;
   } catch {
-    cachedDefaultLogo = null;
     return null;
   }
 }

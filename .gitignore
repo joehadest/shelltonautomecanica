@@ -53,3 +53,7 @@ Thumbs.db
 
 # Assets temporários fora de public/
 /assets/
+
+# Prévia local dos documentos PDF
+/output/pdf/
+/tmp/pdfs/

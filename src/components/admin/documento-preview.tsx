@@ -1,4 +1,5 @@
 import type { ConfiguracaoEmpresa } from "@/lib/types";
+import { DEFAULT_LOGO_PATH } from "@/lib/empresa-logo";
 import { maskCnpj } from "@/lib/masks";
 import {
   type DocumentoDraft,
@@ -82,7 +83,7 @@ export function DocumentoPreview({
         <div className={styles.paperBrand}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={empresa.logo_base64 || "/shellton-logo.png"}
+            src={empresa.logo_base64 || DEFAULT_LOGO_PATH}
             alt="Logo da oficina"
           />
           <div>
@@ -108,71 +109,97 @@ export function DocumentoPreview({
             </p>
           </div>
         </div>
-        <h2 className={styles.paperTitle}>
-          {DOCUMENTO_TIPO_LABEL[draft.tipo]}
-        </h2>
-        <p className={styles.paperNotice}>
-          Documento informativo — sem valor fiscal
-        </p>
       </header>
-
-      <div className={styles.paperClient}>
-        <p>
-          <span>Cliente:</span>{" "}
-          <strong>{draft.clienteNome.trim() || "—"}</strong>
-        </p>
-        {draft.cpfCnpj.trim() && (
-          <p>
-            <span>CPF/CNPJ:</span> {draft.cpfCnpj}
-          </p>
-        )}
-        {draft.telefone.trim() && (
-          <p>
-            <span>WhatsApp:</span> {formatPhoneDisplay(draft.telefone)}
-          </p>
-        )}
-        {(draft.modelo.trim() || draft.placa.trim()) && (
-          <p>
-            <span>Veículo:</span>{" "}
-            {[draft.modelo.trim(), draft.placa.trim().toUpperCase()]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        )}
-      </div>
-
-      <ItemTable
-        title="Mão de obra"
-        items={draft.maoDeObra}
-        subtotal={totals.subtotalMaoDeObra}
-      />
-      <ItemTable
-        title="Produtos / peças"
-        items={draft.produtos}
-        subtotal={totals.subtotalProdutos}
-      />
-      <div className={styles.paperTotals}>
+      <div className={styles.paperDocumentHeading}>
         <div>
-          <span>Subtotal geral</span>
-          <span>{formatCurrency(totals.subtotal)}</span>
+          <h2 className={styles.paperTitle}>
+            {DOCUMENTO_TIPO_LABEL[draft.tipo]}
+          </h2>
+          <p className={styles.paperNotice}>
+            Documento informativo / sem valor fiscal
+          </p>
         </div>
-        {totals.desconto > 0 && (
-          <div>
-            <span>Desconto</span>
-            <span>− {formatCurrency(totals.desconto)}</span>
-          </div>
-        )}
-        <div className={styles.paperGrandTotal}>
-          <span>Total</span>
-          <span>{formatCurrency(totals.total)}</span>
+        <div className={styles.paperDate}>
+          <span>EMITIDO EM</span>
+          <strong>
+            {new Date().toLocaleDateString("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+            })}
+          </strong>
         </div>
       </div>
-      {draft.observacoes.trim() && (
-        <section className={styles.paperSection}>
-          <h3>Observações</h3>
-          <p className={styles.paperObservations}>{draft.observacoes}</p>
+      <div className={styles.paperClient}>
+        <section>
+          <small>CLIENTE</small>
+          <strong>{draft.clienteNome.trim() || "Não informado"}</strong>
+          {draft.cpfCnpj.trim() && <p>CPF/CNPJ {draft.cpfCnpj}</p>}
+          {draft.telefone.trim() && (
+            <p>WhatsApp {formatPhoneDisplay(draft.telefone)}</p>
+          )}
         </section>
+        <section>
+          <small>VEÍCULO</small>
+          <strong>{draft.modelo.trim() || "Não informado"}</strong>
+          <p className={styles.paperPlate}>
+            {draft.placa.trim().toUpperCase() || "Placa não informada"}
+          </p>
+        </section>
+      </div>
+
+      {(draft.maoDeObra.some((item) => item.descricao.trim()) ||
+        !draft.produtos.some((item) => item.descricao.trim())) && (
+        <ItemTable
+          title="Mão de obra e serviços"
+          items={draft.maoDeObra}
+          subtotal={totals.subtotalMaoDeObra}
+        />
       )}
+      {draft.produtos.some((item) => item.descricao.trim()) && (
+        <ItemTable
+          title="Peças e produtos"
+          items={draft.produtos}
+          subtotal={totals.subtotalProdutos}
+        />
+      )}
+      <div className={styles.paperClosing}>
+        <section>
+          <h3>
+            {draft.observacoes.trim() ? "Observações" : "Resumo do atendimento"}
+          </h3>
+          <p className={styles.paperObservations}>
+            {draft.observacoes.trim() ||
+              "Valores referentes aos serviços e produtos descritos neste documento."}
+          </p>
+        </section>
+        <div className={styles.paperTotals}>
+          {draft.maoDeObra.some((item) => item.descricao.trim()) && (
+            <div>
+              <span>Mão de obra</span>
+              <strong>{formatCurrency(totals.subtotalMaoDeObra)}</strong>
+            </div>
+          )}
+          {draft.produtos.some((item) => item.descricao.trim()) && (
+            <div>
+              <span>Peças e produtos</span>
+              <strong>{formatCurrency(totals.subtotalProdutos)}</strong>
+            </div>
+          )}
+          <div>
+            <span>Subtotal geral</span>
+            <strong>{formatCurrency(totals.subtotal)}</strong>
+          </div>
+          {totals.desconto > 0 && (
+            <div>
+              <span>Desconto</span>
+              <strong>- {formatCurrency(totals.desconto)}</strong>
+            </div>
+          )}
+          <div className={styles.paperGrandTotal}>
+            <span>TOTAL</span>
+            <strong>{formatCurrency(totals.total)}</strong>
+          </div>
+        </div>
+      </div>
 
       <section className={styles.paperSection}>
         <h3>Assinaturas</h3>
