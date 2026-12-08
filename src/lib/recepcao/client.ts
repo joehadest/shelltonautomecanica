@@ -50,8 +50,52 @@ export const receptionApi = {
   detail: (id: string) => rpc<VeiculoDetalhe>("oficina_detalhe", { p_id: id }),
   saveVehicle: (data: VeiculoForm) =>
     rpc<string>("oficina_salvar_veiculo", { p_dados: data }),
+  async deleteVehicle(id: string, updatedAt: string) {
+    try {
+      return await rpc<boolean>("oficina_excluir_veiculo", {
+        p_id: id,
+        p_atualizado_em: updatedAt,
+      });
+    } catch (error) {
+      if (error instanceof ReceptionSetupError)
+        throw new Error(
+          "A exclusão de veículos precisa ser ativada no Supabase.",
+        );
+      throw error;
+    }
+  },
+  async cleanupDeletedVehicleFiles(vehicleId?: string) {
+    const paths = await rpc<string[]>("oficina_listar_arquivos_excluidos", {
+      p_veiculo_id: vehicleId ?? null,
+    });
+    let done = true;
+    for (let offset = 0; offset < paths.length; offset += 100) {
+      const batch = paths.slice(offset, offset + 100);
+      await db.storage.from("oficina-anexos").remove(batch);
+      const removed = await rpc<boolean>("oficina_concluir_exclusao_arquivos", {
+        p_caminhos: batch,
+      });
+      done &&= removed;
+    }
+    return done;
+  },
   createVisit: (data: Record<string, unknown>) =>
     rpc<string>("oficina_criar_os", { p_dados: data }),
+  async deleteService(vehicleId: string, visitId: string, itemId: string) {
+    try {
+      return await rpc<boolean>("oficina_excluir_servico", {
+        p_veiculo_id: vehicleId,
+        p_os_id: visitId,
+        p_item_id: itemId,
+      });
+    } catch (error) {
+      if (error instanceof ReceptionSetupError)
+        throw new Error(
+          "A exclusão de serviços precisa ser ativada no Supabase.",
+        );
+      throw error;
+    }
+  },
   status: (id: string, status: string) =>
     rpc<void>("oficina_status_os", { p_id: id, p_status: status }),
   reminder: (data: Record<string, unknown>) =>

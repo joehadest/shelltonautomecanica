@@ -67,6 +67,10 @@ andamento, use **Nova visita / OS**.
 
 Execute `db/migrations/20261206_recepcao.sql` no SQL Editor do Supabase. A migração é repetível, cria as tabelas com RLS e o bucket privado `oficina-anexos`. Não é necessária uma chave de serviço no navegador.
 
+Aplique também `db/migrations/20261208_excluir_servico.sql` para habilitar **Excluir** em cada serviço no histórico do veículo. O total da OS é recalculado após a exclusão e a visita mantém o km, as peças e os demais serviços.
+
+Para habilitar **Excluir veículo**, aplique `db/migrations/20261208_excluir_veiculo.sql`. A exclusão remove o cadastro do veículo e seus atendimentos, lembretes e anexos na recepção. O cadastro do cliente é preservado. Arquivos pendentes são removidos na próxima abertura da recepção se houver falha de conexão com o Storage.
+
 A instalação autoriza as contas já existentes em `auth.users`. Novas contas precisam ser autorizadas pelo responsável do projeto, inserindo o UUID do usuário em `public.oficina_operadores`. O cadastro público de uma conta não concede acesso aos dados da recepção.
 
 Os lembretes abrem o aplicativo WhatsApp com uma mensagem para o atendente revisar e enviar, mediante consentimento do cliente. Depois do envio, use **Marcar contato realizado**. Não há disparo automático.

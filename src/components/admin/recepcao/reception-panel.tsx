@@ -88,7 +88,12 @@ export function ReceptionPanel({
     receptionApi
       .panel()
       .then((data) => {
-        if (mounted) setPanel(data);
+        if (mounted) {
+          setPanel(data);
+          void receptionApi.cleanupDeletedVehicleFiles().catch(() => {
+            // Uma falha mantém os arquivos na lista para a próxima tentativa.
+          });
+        }
       })
       .catch((error) => {
         if (mounted) {
@@ -179,7 +184,17 @@ export function ReceptionPanel({
       id ? receptionApi.detail(id) : Promise.resolve(null),
     ]);
     setPanel(data);
-    if (vehicle) setSelected(vehicle);
+    if (vehicle) {
+      setSelected(vehicle);
+      setResults(
+        (current) =>
+          current?.map((result) =>
+            result.id === vehicle.id
+              ? { ...result, ultima_visita: vehicle.visitas[0] ?? null }
+              : result,
+          ) ?? null,
+      );
+    }
   }
   async function savedVehicle(id: string, registerService = false) {
     await refresh(id);
@@ -194,6 +209,34 @@ export function ReceptionPanel({
         ? "Serviço realizado salvo no histórico."
         : "Visita registrada no histórico.",
     );
+  }
+  function backToSearch() {
+    setSelected(null);
+    if (initialVehicleId)
+      router.replace("/admin/dashboard/recepcao", { scroll: false });
+  }
+  function vehicleDeleted(id: string) {
+    openingSequence.current++;
+    sequence.current++;
+    setSearching(false);
+    setOpening(false);
+    setResults(
+      (current) => current?.filter((result) => result.id !== id) ?? null,
+    );
+    setPanel(
+      (current) =>
+        current && {
+          ...current,
+          total_veiculos: Math.max(0, current.total_veiculos - 1),
+          ativos: current.ativos.filter((visit) => visit.veiculo_id !== id),
+          lembretes: current.lembretes.filter(
+            (reminder) => reminder.veiculo_id !== id,
+          ),
+          retornos: current.retornos.filter((vehicle) => vehicle.id !== id),
+        },
+    );
+    backToSearch();
+    void initialize();
   }
   async function markContact(id: string) {
     try {
@@ -258,13 +301,8 @@ export function ReceptionPanel({
               onVisit={() => setEditor("visit")}
               onService={() => setEditor("service")}
               onChanged={refresh}
-              onBack={() => {
-                setSelected(null);
-                if (initialVehicleId)
-                  router.replace("/admin/dashboard/recepcao", {
-                    scroll: false,
-                  });
-              }}
+              onBack={backToSearch}
+              onDeleted={() => vehicleDeleted(selected.id)}
             />
           ) : (
             <>

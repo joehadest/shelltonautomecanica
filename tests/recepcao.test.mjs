@@ -88,6 +88,18 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
     );
     await db.exec(migration);
     await db.exec(migration);
+    const deleteServiceMigration = readFileSync(
+      new URL("../db/migrations/20261208_excluir_servico.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(deleteServiceMigration);
+    await db.exec(deleteServiceMigration);
+    const deleteVehicleMigration = readFileSync(
+      new URL("../db/migrations/20261208_excluir_veiculo.sql", import.meta.url),
+      "utf8",
+    );
+    await db.exec(deleteVehicleMigration);
+    await db.exec(deleteVehicleMigration);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
       "00000000-0000-4000-8000-000000000001",
     ]);
@@ -160,6 +172,101 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       consentimento_whatsapp: true,
     };
     const id = await rpc("oficina_salvar_veiculo", [input]);
+    const itemId = serviceHistory.visitas[0].itens[0].id;
+    assert.equal(
+      await rpc("oficina_excluir_servico", [id, serviceIds[1], itemId]),
+      false,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_servico", [
+        servicedVehicle,
+        serviceIds[0],
+        itemId,
+      ]),
+      false,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_servico", [
+        servicedVehicle,
+        serviceIds[1],
+        itemId,
+      ]),
+      true,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_servico", [
+        servicedVehicle,
+        serviceIds[1],
+        itemId,
+      ]),
+      false,
+    );
+    const historyAfterDeletion = await rpc("oficina_detalhe", [
+      servicedVehicle,
+    ]);
+    assert.equal(historyAfterDeletion.visitas.length, 2);
+    assert.equal(historyAfterDeletion.visitas[0].km, 50000);
+    assert.deepEqual(historyAfterDeletion.visitas[0].itens, []);
+    assert.equal(historyAfterDeletion.visitas[0].valor, 0);
+    assert.equal(
+      historyAfterDeletion.visitas[1].itens[0].descricao,
+      serviceDescription,
+    );
+    assert.deepEqual(
+      (await rpc("oficina_buscar", ["TST1A23", "placa"]))[0].ultima_visita
+        .itens,
+      [],
+    );
+
+    const mixedVisitId = randomUUID();
+    await rpc("oficina_criar_os", [
+      {
+        id: mixedVisitId,
+        veiculo_id: servicedVehicle,
+        status: "entregue",
+        itens: [
+          {
+            tipo: "servico",
+            descricao: "Serviço lançado por engano",
+            valor: 125,
+            garantia_dias: 30,
+          },
+          { tipo: "servico", descricao: "Serviço correto", valor: 80 },
+          { tipo: "peca", descricao: "Filtro", valor: 45 },
+        ],
+      },
+    ]);
+    const mixed = (
+      await rpc("oficina_detalhe", [servicedVehicle])
+    ).visitas.find((entry) => entry.id === mixedVisitId);
+    const part = mixed.itens.find((item) => item.tipo === "peca");
+    const duplicate = mixed.itens.find(
+      (item) => item.descricao === "Serviço lançado por engano",
+    );
+    assert.equal(
+      await rpc("oficina_excluir_servico", [
+        servicedVehicle,
+        mixedVisitId,
+        part.id,
+      ]),
+      false,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_servico", [
+        servicedVehicle,
+        mixedVisitId,
+        duplicate.id,
+      ]),
+      true,
+    );
+    const mixedAfterDeletion = (
+      await rpc("oficina_detalhe", [servicedVehicle])
+    ).visitas.find((entry) => entry.id === mixedVisitId);
+    assert.equal(mixedAfterDeletion.valor, 125);
+    assert.deepEqual(
+      mixedAfterDeletion.itens.map((item) => item.descricao).sort(),
+      ["Filtro", "Serviço correto"],
+    );
     const first = await rpc("oficina_detalhe", [id]);
     const visit = {
       id: randomUUID(),
@@ -351,6 +458,119 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       (await db.query("select * from oficina_anexos")).rows.length,
       0,
     );
+    const deleteInput = {
+      placa: "DEL1A23",
+      modelo: "Carro de teste",
+      telefone: "31955554444",
+      nome: "Cliente com dois veículos",
+      chassi: "9BWZZZ377VT004252",
+    };
+    const vehicleToDelete = await rpc("oficina_salvar_veiculo", [deleteInput]);
+    const sibling = await rpc("oficina_salvar_veiculo", [
+      { ...deleteInput, placa: "OUT9B34", chassi: "" },
+    ]);
+    const visitToDelete = randomUUID();
+    await rpc("oficina_criar_os", [
+      {
+        id: visitToDelete,
+        veiculo_id: vehicleToDelete,
+        status: "na_oficina",
+        itens: [
+          {
+            tipo: "servico",
+            descricao: "Serviço que será removido",
+            valor: 110,
+          },
+        ],
+        lembrete: { tipo: "Revisão", data_prevista: "2027-01-02" },
+      },
+    ]);
+    const deleting = await rpc("oficina_detalhe", [vehicleToDelete]);
+    const deletingAttachment = randomUUID();
+    const deletingPath = `${vehicleToDelete}/${deletingAttachment}.jpg`;
+    await rpc("oficina_registrar_anexo", [
+      {
+        id: deletingAttachment,
+        veiculo_id: vehicleToDelete,
+        os_id: visitToDelete,
+        tipo: "entrada",
+        nome: "carro.jpg",
+        mime: "image/jpeg",
+        caminho: deletingPath,
+      },
+    ]);
+    await db.exec("reset role");
+    await db.query(
+      "insert into storage.objects(bucket_id,name) values ('oficina-anexos',$1)",
+      [deletingPath],
+    );
+    await db.exec("set role authenticated");
+    await assert.rejects(
+      rpc("oficina_excluir_veiculo", [vehicleToDelete, "2000-01-01T00:00:00Z"]),
+      /cadastro mudou/,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_veiculo", [
+        vehicleToDelete,
+        deleting.updated_at,
+      ]),
+      true,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_veiculo", [
+        vehicleToDelete,
+        deleting.updated_at,
+      ]),
+      false,
+    );
+    await assert.rejects(
+      rpc("oficina_detalhe", [vehicleToDelete]),
+      /não encontrado/,
+    );
+    assert.deepEqual(
+      await rpc("oficina_buscar", [deleteInput.placa, "placa"]),
+      [],
+    );
+    const afterDeletePanel = await rpc("oficina_painel", []);
+    assert.ok(
+      !afterDeletePanel.ativos.some((entry) => entry.id === visitToDelete),
+    );
+    assert.ok(
+      !afterDeletePanel.lembretes.some(
+        (entry) => entry.veiculo_id === vehicleToDelete,
+      ),
+    );
+    assert.equal(
+      (await rpc("oficina_detalhe", [sibling])).cliente.id,
+      deleting.cliente.id,
+    );
+    const replacement = await rpc("oficina_salvar_veiculo", [deleteInput]);
+    assert.notEqual(replacement, vehicleToDelete);
+    assert.deepEqual((await rpc("oficina_detalhe", [replacement])).visitas, []);
+
+    assert.deepEqual(
+      await rpc("oficina_listar_arquivos_excluidos", [vehicleToDelete]),
+      [deletingPath],
+    );
+    assert.equal(
+      await rpc("oficina_concluir_exclusao_arquivos", [[deletingPath]]),
+      false,
+    );
+    await db.exec("reset role");
+    // Simula a remoção bem-sucedida pelo Storage API.
+    await db.query(
+      "delete from storage.objects where bucket_id='oficina-anexos' and name=$1",
+      [deletingPath],
+    );
+    await db.exec("set role authenticated");
+    assert.equal(
+      await rpc("oficina_concluir_exclusao_arquivos", [[deletingPath]]),
+      true,
+    );
+    assert.deepEqual(
+      await rpc("oficina_listar_arquivos_excluidos", [vehicleToDelete]),
+      [],
+    );
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
       randomUUID(),
     ]);
@@ -359,6 +579,18 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       0,
     );
     await assert.rejects(rpc("oficina_painel", []), /não tem acesso/);
+    await assert.rejects(
+      rpc("oficina_excluir_veiculo", [vehicleToDelete, deleting.updated_at]),
+      /não tem acesso/,
+    );
+    await assert.rejects(
+      rpc("oficina_excluir_servico", [
+        servicedVehicle,
+        mixedVisitId,
+        duplicate.id,
+      ]),
+      /não tem acesso/,
+    );
     await db.query("select set_config('request.jwt.claim.sub','',false)");
     assert.equal(
       (await db.query("select * from oficina_veiculos")).rows.length,
@@ -371,6 +603,18 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       /permission denied/,
     );
     await assert.rejects(rpc("oficina_painel", []), /permission denied/);
+    await assert.rejects(
+      rpc("oficina_excluir_veiculo", [vehicleToDelete, deleting.updated_at]),
+      /permission denied/,
+    );
+    await assert.rejects(
+      rpc("oficina_excluir_servico", [
+        servicedVehicle,
+        mixedVisitId,
+        duplicate.id,
+      ]),
+      /permission denied/,
+    );
   } finally {
     await db.close();
   }

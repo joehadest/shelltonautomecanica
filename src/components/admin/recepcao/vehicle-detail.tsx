@@ -19,6 +19,7 @@ import {
   CarFront,
   ChevronRight,
   Wrench,
+  Trash2,
 } from "lucide-react";
 import { useDB } from "@/lib/store";
 import { toast } from "sonner";
@@ -38,6 +39,7 @@ import { formatCurrency } from "@/lib/documentos";
 import {
   OS_STATUS,
   type Anexo,
+  type ItemOS,
   type OsStatus,
   type VeiculoDetalhe,
   type Visita,
@@ -53,6 +55,8 @@ function VisitCard({
 }) {
   const [status, setStatus] = useState(visit.status);
   const [busy, setBusy] = useState(false);
+  const [serviceToDelete, setServiceToDelete] = useState<ItemOS | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   async function save() {
     setBusy(true);
     try {
@@ -62,6 +66,37 @@ function VisitCard({
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Não foi possível atualizar.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteService() {
+    if (!serviceToDelete?.id || busy) return;
+    setBusy(true);
+    setDeleteError("");
+    try {
+      const deleted = await receptionApi.deleteService(
+        visit.veiculo_id,
+        visit.id,
+        serviceToDelete.id,
+      );
+      try {
+        await onChanged();
+      } catch {
+        toast.error("Reabra o histórico para conferir a atualização.");
+      }
+      setServiceToDelete(null);
+      toast.success(
+        deleted
+          ? "Serviço excluído do histórico."
+          : "O serviço já foi removido desta visita.",
+      );
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível excluir o serviço.",
       );
     } finally {
       setBusy(false);
@@ -86,22 +121,46 @@ function VisitCard({
           Diferença de quilometragem conferida neste atendimento.
         </p>
       )}
-      <ul className={styles.itemList}>
-        {visit.itens.map((item, index) => (
-          <li key={item.id ?? index}>
-            <div>
-              <span className={styles.hint}>
-                {item.tipo === "peca" ? "Peça" : "Serviço"}
-              </span>
-              <strong>{item.descricao}</strong>
-              {item.garantia_dias > 0 && (
-                <small>Garantia cadastrada de {item.garantia_dias} dias</small>
-              )}
-            </div>
-            <span>{formatCurrency(item.valor)}</span>
-          </li>
-        ))}
-      </ul>
+      {visit.itens.length > 0 ? (
+        <ul className={styles.itemList}>
+          {visit.itens.map((item, index) => (
+            <li key={item.id ?? index}>
+              <div>
+                <span className={styles.hint}>
+                  {item.tipo === "peca" ? "Peça" : "Serviço"}
+                </span>
+                <strong>{item.descricao}</strong>
+                {item.garantia_dias > 0 && (
+                  <small>
+                    Garantia cadastrada de {item.garantia_dias} dias
+                  </small>
+                )}
+              </div>
+              <div className={styles.itemActions}>
+                <span>{formatCurrency(item.valor)}</span>
+                {item.tipo === "servico" && item.id && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    aria-label={`Excluir serviço ${item.descricao}`}
+                    onClick={() => {
+                      setDeleteError("");
+                      setServiceToDelete(item);
+                    }}
+                  >
+                    <Trash2 /> Excluir
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.hint}>
+          Nenhum serviço ou peça registrado nesta visita.
+        </p>
+      )}
       {visit.observacoes && <p className={styles.notes}>{visit.observacoes}</p>}
       <div className={styles.total}>
         <span>Total da OS</span>
@@ -135,6 +194,50 @@ function VisitCard({
             Atualizar
           </Button>
         </div>
+      )}
+      {serviceToDelete && (
+        <DocumentoModal
+          open
+          eyebrow="Histórico do veículo"
+          title="Excluir serviço?"
+          description={`Visita de ${displayDate(visit.data)} · ${kmLabel(visit.km)}`}
+          onClose={() => {
+            if (!busy) setServiceToDelete(null);
+          }}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                data-autofocus
+                disabled={busy}
+                onClick={() => setServiceToDelete(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() => void deleteService()}
+              >
+                {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                {busy ? "Excluindo…" : "Excluir serviço"}
+              </Button>
+            </>
+          }
+        >
+          <div className={styles.form}>
+            <p className={styles.notes}>{serviceToDelete.descricao}</p>
+            <p className={styles.hint}>
+              A exclusão é permanente. A visita continua no histórico com a
+              quilometragem e os demais itens. O total será recalculado.
+            </p>
+            {deleteError && (
+              <p className={styles.error} role="alert">
+                {deleteError}
+              </p>
+            )}
+          </div>
+        </DocumentoModal>
       )}
     </article>
   );
@@ -250,6 +353,7 @@ export function VehicleDetail({
   onVisit,
   onService,
   onChanged,
+  onDeleted,
 }: {
   vehicle: VeiculoDetalhe;
   onBack: () => void;
@@ -257,6 +361,7 @@ export function VehicleDetail({
   onVisit: () => void;
   onService: () => void;
   onChanged: () => Promise<void>;
+  onDeleted: () => void;
 }) {
   const { fila } = useDB();
   const legacyCount = fila.filter(
@@ -270,10 +375,11 @@ export function VehicleDetail({
   ).length;
   const [section, setSection] = useState<"historico" | "anexos">("historico");
   const [modal, setModal] = useState<
-    "qr" | "privacidade" | "lembrete" | "fotos" | null
+    "qr" | "privacidade" | "lembrete" | "fotos" | "excluir-veiculo" | null
   >(null);
   const [kind, setKind] = useState<Anexo["tipo"]>("documento");
   const [busy, setBusy] = useState(false);
+  const [vehicleDeleteError, setVehicleDeleteError] = useState("");
   const photoCamera = useRef<HTMLInputElement>(null);
   const photoGallery = useRef<HTMLInputElement>(null);
   const photos = vehicle.anexos.filter(
@@ -395,6 +501,39 @@ export function VehicleDetail({
       setBusy(false);
     }
   }
+  async function deleteVehicle() {
+    if (busy) return;
+    setBusy(true);
+    setVehicleDeleteError("");
+    try {
+      const deleted = await receptionApi.deleteVehicle(
+        vehicle.id,
+        vehicle.updated_at,
+      );
+      onDeleted();
+      toast.success(
+        deleted
+          ? "Veículo excluído do histórico."
+          : "O veículo já foi excluído.",
+      );
+      void receptionApi
+        .cleanupDeletedVehicleFiles(vehicle.id)
+        .catch(() => false)
+        .then((done) => {
+          if (!done)
+            toast.warning(
+              "A remoção dos arquivos será retomada ao reabrir a recepção.",
+            );
+        });
+    } catch (error) {
+      setVehicleDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível excluir o veículo.",
+      );
+      setBusy(false);
+    }
+  }
   return (
     <div className={styles.form}>
       <button type="button" className={styles.back} onClick={onBack}>
@@ -469,6 +608,17 @@ export function VehicleDetail({
           </Button>
           <Button variant="outline" onClick={() => setModal("qr")}>
             <QrCode /> Adesivo QR
+          </Button>
+          <Button
+            variant="outline"
+            className={styles.deleteVehicle}
+            disabled={busy}
+            onClick={() => {
+              setVehicleDeleteError("");
+              setModal("excluir-veiculo");
+            }}
+          >
+            <Trash2 /> Excluir veículo
           </Button>
         </div>
         {active && (
@@ -880,6 +1030,56 @@ export function VehicleDetail({
                 : "Data a definir"}
             </strong>
             <p>{kmLabel(reminder?.km_previsto ?? null)}</p>
+          </div>
+        </DocumentoModal>
+      )}
+      {modal === "excluir-veiculo" && (
+        <DocumentoModal
+          eyebrow="Histórico do veículo"
+          open
+          title="Excluir este veículo?"
+          description={`${vehicle.placa} · ${vehicle.modelo}`}
+          onClose={() => {
+            if (!busy) setModal(null);
+          }}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                data-autofocus
+                disabled={busy}
+                onClick={() => setModal(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() => void deleteVehicle()}
+              >
+                {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                {busy ? "Excluindo…" : "Excluir veículo"}
+              </Button>
+            </>
+          }
+        >
+          <div className={styles.form}>
+            <p className={styles.hint}>
+              O cadastro do veículo, as ordens de serviço, os lembretes e os
+              arquivos vinculados serão removidos permanentemente. O cadastro do
+              cliente e os outros veículos dele serão preservados.
+            </p>
+            {active && (
+              <p className={styles.alertText}>
+                Este veículo tem uma ordem de serviço aberta que também será
+                excluída.
+              </p>
+            )}
+            {vehicleDeleteError && (
+              <p className={styles.error} role="alert">
+                {vehicleDeleteError}
+              </p>
+            )}
           </div>
         </DocumentoModal>
       )}
