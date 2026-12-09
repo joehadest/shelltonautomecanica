@@ -36,6 +36,66 @@
   gap: 12px;
   flex-wrap: wrap;
 }
+.directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+.directoryRow {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--reception-line);
+  border-radius: 16px;
+}
+.cardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cardIdentity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cardIconActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+.cardIconActions button {
+  width: 40px;
+  height: 40px;
+}
+.directoryRow h3 {
+  margin-top: 2px;
+  font-size: 16px;
+}
+.cardClient {
+  font-size: 14px;
+  font-weight: 600;
+}
+.cardServices {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--reception-muted);
+}
+.directoryRow .plateBadge {
+  margin-bottom: 0;
+}
+.directoryActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.directoryActions > :only-child {
+  grid-column: 1 / -1;
+}
 .toolbar {
   justify-content: space-between;
   margin-bottom: 24px;
@@ -941,6 +1001,77 @@ iframe.preview {
   }
   .uploadRow > .fileButton {
     flex: 1;
+  }
+  .panel > .tabs {
+    flex-wrap: nowrap;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .panel > .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .panel > .tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+  .directory {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .directoryRow {
+    padding: 14px;
+  }
+  .directoryActions > :is(button, a) {
+    min-height: 44px;
+    white-space: normal;
+  }
+  .form {
+    gap: 16px;
+  }
+  .twoColumns,
+  .itemGrid {
+    gap: 14px;
+  }
+  .field :is(input, textarea, select) {
+    font-size: 16px;
+    min-height: 48px;
+  }
+  .panel,
+  .searchPanel,
+  .profile,
+  .result,
+  .visit,
+  .reminderCard {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .actions > :is(button, a) {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+  }
+  .photoActions > button {
+    flex-basis: 100%;
+  }
+  .mode {
+    gap: 0;
+    border-bottom: 1px solid var(--reception-line);
+  }
+  .mode button {
+    flex: 1;
+    min-height: 44px;
+    text-align: center;
   }
 }
 

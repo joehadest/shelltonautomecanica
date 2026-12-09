@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/client";
 import type {
   Anexo,
   PainelRecepcao,
+  FiltroVeiculos,
+  VeiculoLista,
   ResultadoBusca,
   VeiculoDetalhe,
   VeiculoForm,
@@ -40,6 +42,23 @@ async function rpc<T>(
   return data as T;
 }
 export const receptionApi = {
+  list: (filter: FiltroVeiculos, offset: number) =>
+    rpc<VeiculoLista[]>("oficina_listar_veiculos", {
+      p_filtro: filter,
+      p_inicio: offset,
+    }),
+  addItems: (
+    vehicle: string,
+    visit: string,
+    items: Record<string, unknown>[],
+  ) =>
+    rpc<void>("oficina_adicionar_itens", {
+      p_veiculo: vehicle,
+      p_os: visit,
+      p_itens: items,
+    }),
+  warrantyReturn: (data: Record<string, unknown>, item: string) =>
+    rpc<string>("oficina_retorno_garantia", { p_dados: data, p_item: item }),
   panel: () => rpc<PainelRecepcao>("oficina_painel"),
   search: (term: string, mode: string) =>
     rpc<ResultadoBusca[]>("oficina_buscar", { p_termo: term, p_modo: mode }),

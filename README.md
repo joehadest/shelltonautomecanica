@@ -17,7 +17,7 @@ Site e painel administrativo para oficina mecânica: portfólio de serviços, ag
 | `/fila` | Fila pública (nomes e placas mascarados) |
 | `/admin/login` | Login do administrador |
 | `/admin/dashboard` | Painel: agendamentos, fila, portfólio, estatísticas, rodapé |
-| `/admin/dashboard/recepcao` | Busca por placa, cadastro, histórico, OS, anexos e lembretes |
+| `/admin/dashboard/recepcao` | Lista de veículos, entradas, saídas, serviços e retornos em garantia |
 
 ## Instalação
 
@@ -58,18 +58,15 @@ Abra [http://localhost:3000](http://localhost:3000).
 
 ## Recepção
 
-No cadastro rápido, marque **Registrar um serviço realizado neste carro** para continuar
-direto para a anotação após salvar. Em um veículo já cadastrado, use **Registrar serviço
-realizado**. Informe o que foi feito, a data e, se desejar, o km, as peças, os valores e
-as observações. Esse fluxo registra uma visita entregue por padrão; o último serviço
-aparece no cadastro e cada atendimento fica no histórico. Para abrir um atendimento em
-andamento, use **Nova visita / OS**.
+A lista de veículos abre na recepção e permite consultar o histórico, editar ou excluir um cadastro. Use **Registrar entrada** para abrir a primeira OS e **Registrar saída** quando o carro for entregue. Ao retornar, o veículo recebe outra OS no mesmo histórico. Para um retorno em garantia, selecione o item coberto no campo **Motivo da entrada**.
 
 Execute `db/migrations/20261206_recepcao.sql` no SQL Editor do Supabase. A migração é repetível, cria as tabelas com RLS e o bucket privado `oficina-anexos`. Não é necessária uma chave de serviço no navegador.
 
 Aplique também `db/migrations/20261208_excluir_servico.sql` para habilitar **Excluir** em cada serviço no histórico do veículo. O total da OS é recalculado após a exclusão e a visita mantém o km, as peças e os demais serviços.
 
 Para habilitar **Excluir veículo**, aplique `db/migrations/20261208_excluir_veiculo.sql`. A exclusão remove o cadastro do veículo e seus atendimentos, lembretes e anexos na recepção. O cadastro do cliente é preservado. Arquivos pendentes são removidos na próxima abertura da recepção se houver falha de conexão com o Storage.
+
+Para habilitar a lista, a data de saída e o vínculo entre retorno e garantia, aplique `db/migrations/20261209_controle_recepcao.sql` após as migrações anteriores. Entregas antigas conservam seu status. A nova data de saída é registrada a partir da migração.
 
 A instalação autoriza as contas já existentes em `auth.users`. Novas contas precisam ser autorizadas pelo responsável do projeto, inserindo o UUID do usuário em `public.oficina_operadores`. O cadastro público de uma conta não concede acesso aos dados da recepção.
 

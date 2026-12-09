@@ -31,6 +31,8 @@ import { receptionApi } from "@/lib/recepcao/client";
 import { downloadSticker } from "@/lib/recepcao/media";
 import {
   displayDate,
+  warrantyEnd,
+  workshopDay,
   kmLabel,
   normalizePlate,
   whatsappUrl,
@@ -57,12 +59,16 @@ function VisitCard({
   const [busy, setBusy] = useState(false);
   const [serviceToDelete, setServiceToDelete] = useState<ItemOS | null>(null);
   const [deleteError, setDeleteError] = useState("");
-  async function save() {
+  async function save(nextStatus: OsStatus = status) {
     setBusy(true);
     try {
-      await receptionApi.status(visit.id, status);
+      await receptionApi.status(visit.id, nextStatus);
       await onChanged();
-      toast.success("Situação atualizada.");
+      toast.success(
+        nextStatus === "entregue"
+          ? "Saída registrada."
+          : "Situação atualizada.",
+      );
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Não foi possível atualizar.",
@@ -107,7 +113,10 @@ function VisitCard({
       <div className={styles.sectionHeading}>
         <div>
           <p className={styles.eyebrow}>OS · {visit.id.slice(0, 8)}</p>
-          <h3>{displayDate(visit.data)}</h3>
+          <h3>Entrada · {displayDate(visit.data)}</h3>
+          {visit.saida_em && (
+            <p className={styles.hint}>Saída · {displayDate(visit.saida_em)}</p>
+          )}
         </div>
         <span className={styles.status} data-status={visit.status}>
           {OS_STATUS[visit.status]}
@@ -116,6 +125,12 @@ function VisitCard({
       <p className={styles.hint}>
         {visit.cliente?.nome || "Nome não informado"} · {kmLabel(visit.km)}
       </p>
+      {visit.garantia_origem && (
+        <p className={styles.alertText}>
+          Retorno em garantia · {visit.garantia_origem.descricao} · OS original{" "}
+          {visit.garantia_origem.os_id.slice(0, 8)}
+        </p>
+      )}
       {visit.km_confirmado && (
         <p className={styles.alertText}>
           Diferença de quilometragem conferida neste atendimento.
@@ -188,10 +203,13 @@ function VisitCard({
           <Button
             variant="outline"
             disabled={busy || status === visit.status}
-            onClick={save}
+            onClick={() => void save()}
           >
             {busy ? <Loader2 className="animate-spin" /> : <ChevronRight />}{" "}
             Atualizar
+          </Button>
+          <Button disabled={busy} onClick={() => void save("entregue")}>
+            Registrar saída
           </Button>
         </div>
       )}
@@ -349,6 +367,7 @@ function ReminderEditor({
 export function VehicleDetail({
   vehicle,
   onBack,
+  confirmDeletion = false,
   onEdit,
   onVisit,
   onService,
@@ -358,7 +377,8 @@ export function VehicleDetail({
   vehicle: VeiculoDetalhe;
   onBack: () => void;
   onEdit: () => void;
-  onVisit: () => void;
+  confirmDeletion?: boolean;
+  onVisit: (itemId?: string) => void;
   onService: () => void;
   onChanged: () => Promise<void>;
   onDeleted: () => void;
@@ -376,7 +396,7 @@ export function VehicleDetail({
   const [section, setSection] = useState<"historico" | "anexos">("historico");
   const [modal, setModal] = useState<
     "qr" | "privacidade" | "lembrete" | "fotos" | "excluir-veiculo" | null
-  >(null);
+  >(confirmDeletion ? "excluir-veiculo" : null);
   const [kind, setKind] = useState<Anexo["tipo"]>("documento");
   const [busy, setBusy] = useState(false);
   const [vehicleDeleteError, setVehicleDeleteError] = useState("");
@@ -399,13 +419,23 @@ export function VehicleDetail({
   const lastKm =
     vehicle.visitas.map((visit) => visit.km).find((km) => km !== null) ?? null;
   const reminder = vehicle.lembretes.find((item) => !item.enviado);
+  const today = workshopDay();
   const warranties = vehicle.visitas.flatMap((visit) =>
-    visit.concluida_em
+    visit.concluida_em &&
+    (visit.status === "pronto" || visit.status === "entregue")
       ? visit.itens.flatMap((item) => {
-          const end = new Date(visit.concluida_em!);
-          end.setDate(end.getDate() + item.garantia_dias);
-          return item.garantia_dias > 0 && end >= new Date()
-            ? [{ item, end, visit: visit.id }]
+          const end = warrantyEnd(visit.concluida_em!, item.garantia_dias);
+          return item.garantia_dias > 0 &&
+            end >= today &&
+            workshopDay(visit.concluida_em!) <= today
+            ? [
+                {
+                  item,
+                  end,
+                  visit: visit.id,
+                  delivered: visit.status === "entregue",
+                },
+              ]
             : [];
         })
       : [],
@@ -537,7 +567,7 @@ export function VehicleDetail({
   return (
     <div className={styles.form}>
       <button type="button" className={styles.back} onClick={onBack}>
-        <ArrowLeft size={17} /> Voltar à busca
+        <ArrowLeft size={17} /> Voltar à recepção
       </button>
       <section className={styles.profile}>
         <div className={styles.profileTop}>
@@ -590,15 +620,17 @@ export function VehicleDetail({
           </div>
         </div>
         <div className={styles.actions}>
-          <Button onClick={onService} disabled={Boolean(active)}>
-            <Wrench /> Registrar serviço realizado
-          </Button>
-          <Button
-            variant="outline"
-            onClick={onVisit}
-            disabled={Boolean(active)}
-          >
-            <Plus /> Nova visita / OS
+          {!active && (
+            <Button onClick={() => onVisit()}>
+              <Plus />{" "}
+              {vehicle.visitas.length
+                ? "Registrar nova entrada"
+                : "Registrar entrada"}
+            </Button>
+          )}
+          <Button variant="outline" onClick={onService}>
+            <Wrench />{" "}
+            {active ? "Adicionar serviços à OS" : "Registrar serviço realizado"}
           </Button>
           <Button variant="outline" onClick={onEdit}>
             <Pencil /> Editar cadastro / placa
@@ -621,11 +653,6 @@ export function VehicleDetail({
             <Trash2 /> Excluir veículo
           </Button>
         </div>
-        {active && (
-          <p className={styles.hint}>
-            Há uma OS aberta. Atualize seu andamento no histórico abaixo.
-          </p>
-        )}
         {lastServiceVisit && (
           <div className={styles.serviceSummary}>
             <Wrench size={20} aria-hidden="true" />
@@ -652,15 +679,39 @@ export function VehicleDetail({
         )}
       </section>
 
+      {active && (
+        <section className={styles.form} aria-label="Atendimento em aberto">
+          <h3>Atendimento em aberto</h3>
+          <VisitCard
+            key={active.id + active.status}
+            visit={active}
+            onChanged={onChanged}
+          />
+        </section>
+      )}
       {warranties.length > 0 && (
         <section className={styles.warranty}>
           <ShieldCheck size={22} />
           <div>
             <h3>Garantias cadastradas em vigor</h3>
-            {warranties.map(({ item, end, visit }) => (
-              <p key={visit + item.descricao}>
-                {item.descricao} · até {displayDate(end.toISOString())}
-              </p>
+            {warranties.map(({ item, end, visit, delivered }) => (
+              <div
+                className={styles.sectionHeading}
+                key={item.id ?? visit + item.descricao}
+              >
+                <p>
+                  {item.descricao} · até {displayDate(end)}
+                </p>
+                {!active && delivered && item.id && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onVisit(item.id)}
+                  >
+                    Registrar retorno em garantia
+                  </Button>
+                )}
+              </div>
             ))}
           </div>
         </section>
@@ -702,14 +753,39 @@ export function VehicleDetail({
                 {item.enviado && <small>Contato marcado como realizado</small>}
               </div>
               {!item.enviado && contact && (
-                <a
-                  href={contact}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.contact}
-                >
-                  <MessageCircle size={17} /> Abrir WhatsApp
-                </a>
+                <>
+                  <a
+                    href={contact}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={styles.contact}
+                  >
+                    <MessageCircle size={17} /> Abrir WhatsApp
+                  </a>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await receptionApi.contact(item.id);
+                        await onChanged();
+                        toast.success("Contato registrado.");
+                      } catch (cause) {
+                        toast.error(
+                          cause instanceof Error
+                            ? cause.message
+                            : "Não foi possível registrar o contato.",
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Marcar contato realizado
+                  </Button>
+                </>
               )}
             </div>
           );
@@ -778,13 +854,21 @@ export function VehicleDetail({
             </div>
           )}
           {vehicle.visitas.length ? (
-            vehicle.visitas.map((visit) => (
-              <VisitCard
-                key={visit.id + visit.status}
-                visit={visit}
-                onChanged={onChanged}
-              />
-            ))
+            vehicle.visitas.length === 1 && active ? (
+              <p className={styles.hint}>
+                Este é o primeiro atendimento do veículo.
+              </p>
+            ) : (
+              vehicle.visitas
+                .filter((visit) => visit.id !== active?.id)
+                .map((visit) => (
+                  <VisitCard
+                    key={visit.id + visit.status}
+                    visit={visit}
+                    onChanged={onChanged}
+                  />
+                ))
+            )
           ) : (
             <div className={styles.empty}>
               <History size={28} />
@@ -793,8 +877,8 @@ export function VehicleDetail({
                 Anote o que foi feito no carro para consultar os serviços em
                 cada retorno.
               </p>
-              <Button onClick={onService}>
-                <Wrench /> Registrar primeiro serviço
+              <Button onClick={() => onVisit()}>
+                <Plus /> Registrar primeira entrada
               </Button>
             </div>
           )}

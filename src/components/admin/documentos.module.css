@@ -1383,33 +1383,51 @@
     padding: 16px;
   }
   .modal {
-    width: calc(100% - 16px);
+    top: auto;
+    bottom: 0;
+    width: 100%;
     max-height: calc(
-      var(--admin-viewport-height, 100dvh) -
-        max(8px, env(safe-area-inset-top)) -
-        max(8px, env(safe-area-inset-bottom))
+      var(--admin-viewport-height, 100dvh) - max(10px, env(safe-area-inset-top))
     );
-    border-radius: 18px;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+  }
+  .modalWide {
+    width: 100%;
   }
   .modalFrame {
     max-height: calc(
-      var(--admin-viewport-height, 100dvh) -
-        max(8px, env(safe-area-inset-top)) -
-        max(8px, env(safe-area-inset-bottom)) - 2px
+      var(--admin-viewport-height, 100dvh) - max(10px, env(safe-area-inset-top))
     );
+  }
+  .modalFrame::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 10px auto 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--foreground) 22%, transparent);
   }
   .modalHeader,
   .modalBody {
-    padding: 20px;
+    padding: 16px 18px 18px;
   }
   .modalHeader h2 {
-    font-size: 18px;
+    font-size: 20px;
+  }
+  .modal :is(input, textarea, select) {
+    font-size: 16px;
+    min-height: 48px;
   }
   .modalFooter {
-    padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
   }
   .modalFooter button {
-    flex: 1;
+    flex: none;
+    width: 100%;
   }
   .modalFooter > p {
     width: 100%;
@@ -1512,15 +1530,15 @@
 }
 @media (max-width: 639px) {
   .modalHeader {
-    padding: 21px 18px 18px;
+    padding: 12px 18px 16px;
   }
   .modalHeader h2 {
-    font-size: 21px;
+    font-size: 20px;
   }
   .modalBody {
-    padding: 22px 18px;
+    padding: 18px;
   }
   .modalFooter {
-    padding: 15px 18px;
+    padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
   }
 }

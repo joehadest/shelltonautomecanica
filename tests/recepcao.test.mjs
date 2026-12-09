@@ -100,6 +100,15 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
     );
     await db.exec(deleteVehicleMigration);
     await db.exec(deleteVehicleMigration);
+    const controlMigration = readFileSync(
+      new URL(
+        "../db/migrations/20261209_controle_recepcao.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    await db.exec(controlMigration);
+    await db.exec(controlMigration);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
       "00000000-0000-4000-8000-000000000001",
     ]);
@@ -571,12 +580,111 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       await rpc("oficina_listar_arquivos_excluidos", [vehicleToDelete]),
       [],
     );
+    const car = await rpc("oficina_salvar_veiculo", [
+      { placa: "GAR7A12", modelo: "Teste de retorno", telefone: "11977774444" },
+    ]);
+    const list = (filter, offset = 0) =>
+      rpc("oficina_listar_veiculos", [filter, offset]);
+    assert.equal((await list("todos")).find((v) => v.id === car).status, null);
+    const entry = {
+      id: randomUUID(),
+      veiculo_id: car,
+      status: "na_oficina",
+      itens: [
+        {
+          tipo: "servico",
+          descricao: "Revisão dos freios",
+          valor: 50,
+          garantia_dias: 90,
+        },
+      ],
+    };
+    await rpc("oficina_criar_os", [entry]);
+    assert.ok((await list("oficina")).some((v) => v.id === car));
+    const extra = [
+      {
+        id: randomUUID(),
+        tipo: "peca",
+        descricao: "Pastilha",
+        valor: 80,
+        garantia_dias: 30,
+      },
+    ];
+    await rpc("oficina_adicionar_itens", [car, entry.id, extra]);
+    await rpc("oficina_adicionar_itens", [car, entry.id, extra]);
+    await rpc("oficina_status_os", [entry.id, "pronto"]);
+    await rpc("oficina_status_os", [entry.id, "entregue"]);
+    const original = (await rpc("oficina_detalhe", [car])).visitas[0];
+    assert.equal(original.valor, 130);
+    assert.equal(original.itens.length, 2);
+    assert.ok(original.saida_em);
+    assert.ok((await list("entregues")).some((v) => v.id === car));
+    assert.ok((await list("garantia")).some((v) => v.id === car));
+    await assert.rejects(
+      rpc("oficina_status_os", [entry.id, "em_servico"]),
+      /nova entrada/,
+    );
+    await assert.rejects(
+      rpc("oficina_adicionar_itens", [
+        car,
+        entry.id,
+        [{ ...extra[0], id: randomUUID() }],
+      ]),
+      /entregue/,
+    );
+    const warrantyItem = original.itens.find((item) => item.tipo === "servico");
+    const returned = {
+      ...entry,
+      id: randomUUID(),
+      data: new Date().toISOString(),
+    };
+    await assert.rejects(
+      rpc("oficina_retorno_garantia", [
+        { ...returned, veiculo_id: replacement },
+        warrantyItem.id,
+      ]),
+      /deste veículo/,
+    );
+    await assert.rejects(
+      rpc("oficina_retorno_garantia", [
+        { ...returned, data: "2000-01-01" },
+        warrantyItem.id,
+      ]),
+      /prazo/,
+    );
+    await rpc("oficina_retorno_garantia", [returned, warrantyItem.id]);
+    await rpc("oficina_retorno_garantia", [returned, warrantyItem.id]);
+    assert.ok(
+      (await list("retornos")).some(
+        (v) =>
+          v.id === car &&
+          v.quantidade === 2 &&
+          v.retorno_garantia === warrantyItem.descricao,
+      ),
+    );
+    assert.ok(!(await list("entregues")).some((v) => v.id === car));
+    await rpc("oficina_excluir_servico", [car, entry.id, warrantyItem.id]);
+    const history = (await rpc("oficina_detalhe", [car])).visitas;
+    assert.equal(
+      history.find((v) => v.id === returned.id).garantia_origem.os_id,
+      entry.id,
+    );
+    assert.equal(
+      history.find((v) => v.id === returned.id).garantia_origem.descricao,
+      warrantyItem.descricao,
+    );
+    assert.deepEqual(await list("todos", 10000), []);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
       randomUUID(),
     ]);
     assert.equal(
       (await db.query("select * from oficina_veiculos")).rows.length,
       0,
+    );
+    await assert.rejects(list("todos"), /não tem acesso/);
+    await assert.rejects(
+      rpc("oficina_retorno_garantia", [returned, warrantyItem.id]),
+      /não tem acesso/,
     );
     await assert.rejects(rpc("oficina_painel", []), /não tem acesso/);
     await assert.rejects(

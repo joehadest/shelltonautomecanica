@@ -914,8 +914,19 @@ body:has(.admin-shell) [data-sonner-toast] {
   }
   .admin-shell .admin-modal,
   .ui-dialog.admin-theme {
-    border-radius: 16px;
-    width: calc(100% - 20px);
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    max-height: calc(
+      var(--admin-viewport-height, 100dvh) - max(10px, env(safe-area-inset-top))
+    );
   }
   .ui-dialog-content {
     padding: 22px 18px;

@@ -46,9 +46,31 @@ export interface Visita {
   status: OsStatus;
   observacoes: string | null;
   valor: number | null;
+  saida_em?: string | null;
+  garantia_origem?: {
+    os_id: string;
+    item_id: string;
+    descricao: string;
+    validade: string;
+  } | null;
   origem_legado?: string | null;
   concluida_em: string | null;
   itens: ItemOS[];
+}
+export type FiltroVeiculos =
+  "todos" | "oficina" | "entregues" | "retornos" | "garantia";
+export interface VeiculoLista {
+  id: string;
+  placa: string;
+  modelo: string;
+  cliente: string | null;
+  status: OsStatus | null;
+  data: string | null;
+  saida_em: string | null;
+  servicos: string | null;
+  quantidade: number;
+  validade: string | null;
+  retorno_garantia: string | null;
 }
 export interface Lembrete {
   id: string;

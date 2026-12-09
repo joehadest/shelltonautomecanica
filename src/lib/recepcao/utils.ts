@@ -17,6 +17,20 @@ export function localDate(date = new Date()): string {
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
 }
+const workshopCalendar = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export function workshopDay(value: string | Date = new Date()): string {
+  return workshopCalendar.format(new Date(value));
+}
+export function warrantyEnd(completed: string, days: number): string {
+  const end = new Date(workshopDay(completed) + "T12:00:00Z");
+  end.setUTCDate(end.getUTCDate() + days);
+  return end.toISOString().slice(0, 10);
+}
 export function displayDate(value: string): string {
   return new Date(
     value.length === 10 ? value + "T12:00:00" : value,

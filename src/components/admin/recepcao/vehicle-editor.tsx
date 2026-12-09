@@ -49,7 +49,7 @@ export function VehicleEditor({
     ...seed,
   }));
   const [expanded, setExpanded] = useState(Boolean(vehicle));
-  const [registerService, setRegisterService] = useState(false);
+  const [registerService, setRegisterService] = useState(!vehicle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   function update<K extends keyof VeiculoForm>(key: K, value: VeiculoForm[K]) {
@@ -64,7 +64,7 @@ export function VehicleEditor({
       return setError(
         "O chassi deve ter 17 caracteres, com letras e números válidos.",
       );
-    if (!/^\d{10,11}$/.test(form.telefone.replace(/\D/g, "")))
+    if (form.telefone.replace(/\D/g, "") && !/^\d{10,11}$/.test(form.telefone.replace(/\D/g, "")))
       return setError("Informe o telefone com DDD.");
     setBusy(true);
     try {
@@ -88,7 +88,7 @@ export function VehicleEditor({
         if (!busy) onClose();
       }}
       title={vehicle ? "Cadastro do veículo" : "Cadastro rápido"}
-      description="Placa, modelo e telefone são suficientes para começar."
+      description="Placa e modelo são suficientes para começar."
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={busy}>
@@ -96,7 +96,7 @@ export function VehicleEditor({
           </Button>
           <Button type="submit" form="vehicle-form" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <Save />}
-            {registerService ? "Salvar e registrar serviço" : "Salvar cadastro"}
+            {registerService ? "Salvar e registrar entrada" : "Salvar cadastro"}
           </Button>
         </>
       }
@@ -136,9 +136,8 @@ export function VehicleEditor({
             </label>
           </div>
           <label className={styles.field}>
-            Telefone do cliente *
+            Telefone do cliente (opcional)
             <MaskedInput
-              required
               mask="phone"
               type="tel"
               autoComplete="tel-national"
@@ -192,11 +191,10 @@ export function VehicleEditor({
                   onChange={(event) => setRegisterService(event.target.checked)}
                   aria-describedby="register-service-hint"
                 />
-                Registrar um serviço realizado neste carro
+                Registrar entrada após o cadastro
               </label>
               <p id="register-service-hint" className={styles.hint}>
-                Após salvar o cadastro, anote o serviço, a data e o km para
-                guardar no histórico.
+                A próxima etapa registra os serviços e abre o atendimento na oficina.
               </p>
             </div>
           )}
