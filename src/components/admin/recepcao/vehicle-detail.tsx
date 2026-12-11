@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { DocumentoModal } from "../documento-modal";
+import { VisitManagement } from "./visit-management";
 import { receptionApi } from "@/lib/recepcao/client";
 import { downloadSticker } from "@/lib/recepcao/media";
 import {
@@ -37,6 +38,7 @@ import {
   normalizePlate,
   whatsappUrl,
 } from "@/lib/recepcao/utils";
+import { mensagemRetornoServico } from "@/lib/recepcao/servicos";
 import { formatCurrency } from "@/lib/documentos";
 import {
   OS_STATUS,
@@ -213,6 +215,7 @@ function VisitCard({
           </Button>
         </div>
       )}
+      <VisitManagement visit={visit} disabled={busy} onChanged={onChanged} />
       {serviceToDelete && (
         <DocumentoModal
           open
@@ -737,7 +740,11 @@ export function VehicleDetail({
           const contact = whatsappUrl(
             vehicle.cliente?.telefone ?? null,
             vehicle.cliente?.consentimento_whatsapp ?? false,
-            `Olá${vehicle.cliente?.nome ? ", " + vehicle.cliente.nome : ""}! Aqui é da Shellton Auto Mecânica. Podemos combinar o retorno para ${item.tipo.toLowerCase()} do seu ${vehicle.modelo}?`,
+            mensagemRetornoServico({
+              tipo: item.tipo,
+              nome: vehicle.cliente?.nome,
+              modelo: vehicle.modelo,
+            }),
           );
           return (
             <div key={item.id} className={styles.reminder}>

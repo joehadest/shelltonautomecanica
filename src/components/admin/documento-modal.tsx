@@ -15,6 +15,7 @@ type DocumentoModalProps = {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  compactOnShortScreens?: boolean;
 };
 
 /** O dialog nativo mantém foco, Escape e conteúdo de fundo inativo. */
@@ -27,6 +28,7 @@ export function DocumentoModal({
   children,
   footer,
   wide,
+  compactOnShortScreens,
 }: DocumentoModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -48,7 +50,12 @@ export function DocumentoModal({
   return (
     <dialog
       ref={ref}
-      className={cn(styles.modal, "admin-modal", wide && styles.modalWide)}
+      className={cn(
+        styles.modal,
+        "admin-modal",
+        wide && styles.modalWide,
+        compactOnShortScreens && styles.modalCompact,
+      )}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
@@ -107,7 +114,9 @@ export function DocumentoModal({
           </button>
           </div>
         </header>
-        <div className={styles.modalBody}>{children}</div>
+        <div className={styles.modalBody} data-modal-body>
+          {children}
+        </div>
         {footer && <footer className={styles.modalFooter}>{footer}</footer>}
       </div>
     </dialog>

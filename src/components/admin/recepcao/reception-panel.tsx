@@ -55,6 +55,8 @@ export function ReceptionPanel({
   const [results, setResults] = useState<ResultadoBusca[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<VeiculoDetalhe | null>(null);
+  const [quickEdit, setQuickEdit] = useState<VeiculoDetalhe | null>(null);
+  const [directoryVersion, setDirectoryVersion] = useState(0);
   const [opening, setOpening] = useState(false);
   const [editor, setEditor] = useState<
     "new" | "edit" | "visit" | "service" | null
@@ -123,10 +125,14 @@ export function ReceptionPanel({
     try {
       const data = await receptionApi.detail(id);
       if (request === openingSequence.current) {
+        if (action === "edit") {
+          setQuickEdit(data);
+          setEditor("edit");
+          return;
+        }
         setSelected(data);
         setConfirmDeletion(action === "delete");
         setWarrantyItem("");
-        if (action === "edit") setEditor("edit");
         if (action === "visit") {
           if (data.visitas.some((visit) => visit.status !== "entregue"))
             toast.info("Este veículo já tem uma entrada aberta.");
@@ -165,6 +171,12 @@ export function ReceptionPanel({
     await refresh(id);
     setWarrantyItem("");
     setEditor(registerService ? "visit" : null);
+    toast.success("Cadastro salvo.");
+  }
+  async function savedQuickEdit() {
+    setEditor(null);
+    setQuickEdit(null);
+    setDirectoryVersion((version) => version + 1);
     toast.success("Cadastro salvo.");
   }
   async function savedVisit() {
@@ -249,7 +261,7 @@ export function ReceptionPanel({
           </div>
           {view === "veiculos" && (
             <VehicleDirectory
-              key={position.filter + position.page}
+              key={`${position.filter}-${position.page}-${directoryVersion}`}
               position={position}
               navigate={setPosition}
               open={openVehicle}
@@ -493,11 +505,14 @@ export function ReceptionPanel({
           onSaved={savedVehicle}
         />
       )}
-      {editor === "edit" && selected && (
+      {editor === "edit" && (quickEdit || selected) && (
         <VehicleEditor
-          vehicle={selected}
-          onClose={() => setEditor(null)}
-          onSaved={savedVehicle}
+          vehicle={quickEdit ?? selected!}
+          onClose={() => {
+            setEditor(null);
+            setQuickEdit(null);
+          }}
+          onSaved={quickEdit ? savedQuickEdit : savedVehicle}
         />
       )}
       {(editor === "visit" || editor === "service") && selected && (

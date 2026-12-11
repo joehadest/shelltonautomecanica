@@ -109,6 +109,15 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
     );
     await db.exec(controlMigration);
     await db.exec(controlMigration);
+    const visitManagementMigration = readFileSync(
+      new URL(
+        "../db/migrations/20261211_gerenciar_entradas.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    await db.exec(visitManagementMigration);
+    await db.exec(visitManagementMigration);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
       "00000000-0000-4000-8000-000000000001",
     ]);
@@ -326,7 +335,7 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       rpc("oficina_salvar_veiculo", [
         { ...input, id, updated_at: first.updated_at },
       ]),
-      /outro atendimento/,
+      /cadastro foi alterado/,
     );
     await assert.rejects(
       rpc("oficina_salvar_veiculo", [{ ...input, placa: "XYZ9A99" }]),
@@ -590,6 +599,7 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       id: randomUUID(),
       veiculo_id: car,
       status: "na_oficina",
+      lembrete: { tipo: "Retorno programado", data_prevista: "2090-01-01" },
       itens: [
         {
           tipo: "servico",
@@ -673,6 +683,106 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       history.find((v) => v.id === returned.id).garantia_origem.descricao,
       warrantyItem.descricao,
     );
+    const oldEntry = history.find((v) => v.id === entry.id);
+    const savedOn = utils.workshopDay(oldEntry.data);
+    const exitOn = utils.workshopDay(oldEntry.saida_em);
+    const editArgs = [
+      car,
+      entry.id,
+      oldEntry.gestao_revisao,
+      savedOn,
+      exitOn,
+      48200,
+      "  Registro corrigido  ",
+      false,
+    ];
+    await assert.rejects(
+      rpc("oficina_editar_entrada", [replacement, ...editArgs.slice(1)]),
+      /não encontrada/,
+    );
+    const invalidDates = [...editArgs];
+    invalidDates[4] = "2000-01-01";
+    await assert.rejects(rpc("oficina_editar_entrada", invalidDates), /saída/);
+    await rpc("oficina_editar_entrada", editArgs);
+    const updatedEntry = (await rpc("oficina_detalhe", [car])).visitas.find(
+      (v) => v.id === entry.id,
+    );
+    assert.equal(updatedEntry.km, 48200);
+    assert.equal(updatedEntry.observacoes, "Registro corrigido");
+    assert.equal(updatedEntry.saida_em, oldEntry.saida_em);
+    assert.equal(updatedEntry.concluida_em, oldEntry.concluida_em);
+    assert.equal(updatedEntry.itens[0].id, extra[0].id);
+
+    const returnEntry = history.find((v) => v.id === returned.id);
+    const returnEdit = [
+      car,
+      returned.id,
+      returnEntry.gestao_revisao,
+      utils.workshopDay(returnEntry.data),
+      null,
+      47000,
+      "Cliente retornou.",
+      false,
+    ];
+    await assert.rejects(
+      rpc("oficina_editar_entrada", returnEdit),
+      /confirme a quilometragem/i,
+    );
+    await rpc("oficina_editar_entrada", [...returnEdit.slice(0, -1), true]);
+    const managedPhoto = randomUUID();
+    await rpc("oficina_registrar_anexo", [
+      {
+        id: managedPhoto,
+        veiculo_id: car,
+        os_id: entry.id,
+        tipo: "entrada",
+        nome: "foto-entrada.jpg",
+        mime: "image/jpeg",
+        caminho: `${car}/${managedPhoto}.jpg`,
+      },
+    ]);
+    await assert.rejects(
+      rpc("oficina_excluir_entrada", [car, entry.id, oldEntry.gestao_revisao]),
+      /entrada mudou/i,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_entrada", [
+        replacement,
+        entry.id,
+        updatedEntry.gestao_revisao,
+      ]),
+      false,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_entrada", [
+        car,
+        entry.id,
+        updatedEntry.gestao_revisao,
+      ]),
+      true,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_entrada", [
+        car,
+        entry.id,
+        updatedEntry.gestao_revisao,
+      ]),
+      false,
+    );
+    const managed = await rpc("oficina_detalhe", [car]);
+    assert.deepEqual(
+      managed.visitas.map((visit) => visit.id),
+      [returned.id],
+    );
+    assert.equal(managed.visitas[0].km_confirmado, true);
+    assert.equal(managed.visitas[0].garantia_origem.os_id, entry.id);
+    assert.equal(
+      managed.anexos.find((photo) => photo.id === managedPhoto).os_id,
+      null,
+    );
+    assert.equal(managed.lembretes.length, 1);
+    assert.equal(managed.lembretes[0].os_id, returned.id);
+    assert.ok(!(await list("retornos")).some((v) => v.id === car));
     assert.deepEqual(await list("todos", 10000), []);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
       randomUUID(),
@@ -682,6 +792,18 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       0,
     );
     await assert.rejects(list("todos"), /não tem acesso/);
+    await assert.rejects(
+      rpc("oficina_editar_entrada", editArgs),
+      /não tem acesso/,
+    );
+    await assert.rejects(
+      rpc("oficina_excluir_entrada", [
+        car,
+        entry.id,
+        updatedEntry.gestao_revisao,
+      ]),
+      /não tem acesso/,
+    );
     await assert.rejects(
       rpc("oficina_retorno_garantia", [returned, warrantyItem.id]),
       /não tem acesso/,
@@ -711,6 +833,18 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       /permission denied/,
     );
     await assert.rejects(rpc("oficina_painel", []), /permission denied/);
+    await assert.rejects(
+      rpc("oficina_editar_entrada", editArgs),
+      /permission denied/,
+    );
+    await assert.rejects(
+      rpc("oficina_excluir_entrada", [
+        car,
+        entry.id,
+        updatedEntry.gestao_revisao,
+      ]),
+      /permission denied/,
+    );
     await assert.rejects(
       rpc("oficina_excluir_veiculo", [vehicleToDelete, deleting.updated_at]),
       /permission denied/,

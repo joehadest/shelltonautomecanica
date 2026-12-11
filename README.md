@@ -68,6 +68,8 @@ Para habilitar **Excluir veículo**, aplique `db/migrations/20261208_excluir_vei
 
 Para habilitar a lista, a data de saída e o vínculo entre retorno e garantia, aplique `db/migrations/20261209_controle_recepcao.sql` após as migrações anteriores. Entregas antigas conservam seu status. A nova data de saída é registrada a partir da migração.
 
+Aplique `db/migrations/20261211_gerenciar_entradas.sql` para usar **Editar entrada** e **Excluir entrada** nas ordens de serviço. A exclusão remove a OS, seus itens e lembretes vinculados. Fotos e documentos ficam no veículo, assim como as outras entradas.
+
 A instalação autoriza as contas já existentes em `auth.users`. Novas contas precisam ser autorizadas pelo responsável do projeto, inserindo o UUID do usuário em `public.oficina_operadores`. O cadastro público de uma conta não concede acesso aos dados da recepção.
 
 Os lembretes abrem o aplicativo WhatsApp com uma mensagem para o atendente revisar e enviar, mediante consentimento do cliente. Depois do envio, use **Marcar contato realizado**. Não há disparo automático.

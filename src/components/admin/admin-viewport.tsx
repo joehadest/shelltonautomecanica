@@ -2,6 +2,17 @@
 
 import { useEffect } from "react";
 
+function revealField(focused: HTMLElement, scroller: HTMLElement) {
+  const field = focused.getBoundingClientRect();
+  const box = scroller.getBoundingClientRect();
+  const padding = 16;
+  if (field.bottom > box.bottom - padding) {
+    scroller.scrollTop += field.bottom - box.bottom + padding;
+  } else if (field.top < box.top + padding) {
+    scroller.scrollTop -= box.top - field.top + padding;
+  }
+}
+
 /** Keep the admin and its top-layer dialogs inside the area above the keyboard. */
 export function AdminViewport() {
   useEffect(() => {
@@ -31,9 +42,12 @@ export function AdminViewport() {
       root.dataset.adminKeyboard = String(keyboard);
 
       if (keyboard && focused instanceof HTMLElement) {
-        // Native scrolling also respects the smaller scrollport between modal
-        // headers and footers, which can be much shorter than the viewport.
-        focused.scrollIntoView({ block: "nearest", inline: "nearest" });
+        // Keep the dialog pinned to the visual viewport. Scrolling the field
+        // itself makes iOS/Android pan the whole sheet downward.
+        const scroller = focused.closest("[data-modal-body]");
+        if (scroller instanceof HTMLElement) {
+          requestAnimationFrame(() => revealField(focused, scroller));
+        }
       }
     }
 

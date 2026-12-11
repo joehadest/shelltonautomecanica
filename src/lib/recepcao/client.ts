@@ -9,6 +9,7 @@ import type {
   ResultadoBusca,
   VeiculoDetalhe,
   VeiculoForm,
+  Visita,
 } from "./types";
 
 const db = createClient();
@@ -100,6 +101,33 @@ export const receptionApi = {
   },
   createVisit: (data: Record<string, unknown>) =>
     rpc<string>("oficina_criar_os", { p_dados: data }),
+  editVisit(
+    visit: Visita,
+    input: {
+      entrada: string;
+      saida: string;
+      km: string;
+      observacoes: string;
+      kmConfirmado: boolean;
+    },
+  ) {
+    return rpc<void>("oficina_editar_entrada", {
+      p_veiculo: visit.veiculo_id,
+      p_os: visit.id,
+      p_revisao: visit.gestao_revisao ?? 0,
+      p_entrada: input.entrada,
+      p_saida: input.saida || null,
+      p_km: input.km === "" ? null : Number(input.km),
+      p_observacoes: input.observacoes,
+      p_km_confirmado: input.kmConfirmado,
+    });
+  },
+  deleteVisit: (visit: Visita) =>
+    rpc<boolean>("oficina_excluir_entrada", {
+      p_veiculo: visit.veiculo_id,
+      p_os: visit.id,
+      p_revisao: visit.gestao_revisao ?? 0,
+    }),
   async deleteService(vehicleId: string, visitId: string, itemId: string) {
     try {
       return await rpc<boolean>("oficina_excluir_servico", {

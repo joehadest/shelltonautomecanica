@@ -928,6 +928,15 @@ body:has(.admin-shell) [data-sonner-toast] {
       var(--admin-viewport-height, 100dvh) - max(10px, env(safe-area-inset-top))
     );
   }
+  html[data-admin-keyboard="true"] .admin-shell .admin-modal,
+  html[data-admin-keyboard="true"] .ui-dialog.admin-theme {
+    top: var(--admin-viewport-top, 0px);
+    bottom: auto;
+    height: var(--admin-viewport-height, 100dvh);
+    max-height: var(--admin-viewport-height, 100dvh);
+    transform: none;
+    border-radius: 0;
+  }
   .ui-dialog-content {
     padding: 22px 18px;
   }

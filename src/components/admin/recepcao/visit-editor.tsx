@@ -1,7 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Trash2, Save, Loader2, TriangleAlert } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  Check,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Loader2,
+  Package,
+  Plus,
+  Save,
+  Search,
+  Trash2,
+  TriangleAlert,
+  Wrench,
+  X,
+} from "lucide-react";
 import { DocumentoModal } from "../documento-modal";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
@@ -17,6 +32,11 @@ import {
   warrantyEnd,
   workshopDay,
 } from "@/lib/recepcao/utils";
+import {
+  filtrarServicos,
+  GRUPOS_SERVICO,
+  type ServicoPronto,
+} from "@/lib/recepcao/servicos";
 import {
   OS_STATUS,
   type ItemOS,
@@ -39,6 +59,166 @@ const newItem = (): DraftItem => ({
   valor: "",
   garantia: "0",
 });
+
+const PRESETS_PER_PAGE = 6;
+
+function ServicePresets({
+  canAdd,
+  onApply,
+}: {
+  canAdd: boolean;
+  onApply: (preset: ServicoPronto) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("");
+  const [page, setPage] = useState(0);
+  const [latest, setLatest] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const presets = filtrarServicos(query, group);
+  const first = page * PRESETS_PER_PAGE;
+  const end = Math.min(first + PRESETS_PER_PAGE, presets.length);
+
+  function updateQuery(value: string) {
+    setQuery(value);
+    setPage(0);
+  }
+
+  return (
+    <section className={styles.presets} aria-labelledby="visit-presets-title">
+      <header className={styles.presetHeader}>
+        <div className={styles.presetIcon}>
+          <ClipboardList size={21} aria-hidden="true" />
+        </div>
+        <div>
+          <h4 id="visit-presets-title">Mensagens prontas</h4>
+          <p>Escolha um modelo para adicionar uma descrição editável à OS.</p>
+        </div>
+      </header>
+      <div className={styles.presetFilters}>
+        <div className={styles.field}>
+          <label htmlFor="visit-preset-search">Buscar modelo</label>
+          <div className={styles.presetSearch}>
+            <Search size={18} aria-hidden="true" />
+            <Input
+              ref={searchInput}
+              id="visit-preset-search"
+              type="search"
+              value={query}
+              maxLength={80}
+              autoComplete="off"
+              enterKeyHint="search"
+              placeholder="Ex.: óleo, retentor, pastilha"
+              onChange={(event) => updateQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                  return;
+                event.preventDefault();
+                event.currentTarget.blur();
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Limpar busca de modelos"
+                onClick={() => {
+                  updateQuery("");
+                  searchInput.current?.focus();
+                }}
+              >
+                <X size={17} />
+              </button>
+            )}
+          </div>
+        </div>
+        <label className={styles.field}>
+          Categoria
+          <Select
+            value={group}
+            onChange={(event) => {
+              setGroup(event.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">Todas as categorias</option>
+            {GRUPOS_SERVICO.map((category) => (
+              <option key={category}>{category}</option>
+            ))}
+          </Select>
+        </label>
+      </div>
+      {presets.length > 0 ? (
+        <ul className={styles.presetList} id="visit-preset-results">
+          {presets.slice(first, end).map((preset) => (
+            <li key={preset.id}>
+              <button
+                type="button"
+                disabled={!canAdd}
+                onClick={() => {
+                  onApply(preset);
+                  setLatest(preset.nome);
+                }}
+                aria-label={`Adicionar ${preset.nome}`}
+              >
+                <span className={styles.presetName}>
+                  <strong>{preset.nome}</strong>
+                  <small>{preset.grupo}</small>
+                </span>
+                <span className={styles.presetAdd}>
+                  <Plus size={16} aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.presetEmpty} id="visit-preset-results">
+          Nenhum modelo encontrado. Tente outro termo ou categoria.
+        </p>
+      )}
+      <div className={styles.presetFooter}>
+        <p role="status">
+          {presets.length > 0
+            ? `${first + 1}–${end} de ${presets.length} ${presets.length === 1 ? "modelo" : "modelos"}`
+            : "0 modelos"}
+        </p>
+        {presets.length > PRESETS_PER_PAGE && (
+          <div
+            className={styles.presetPager}
+            role="group"
+            aria-label="Páginas de modelos"
+          >
+            <button
+              type="button"
+              aria-label="Modelos anteriores"
+              aria-controls="visit-preset-results"
+              disabled={page === 0}
+              onClick={() => setPage((previous) => previous - 1)}
+            >
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Próximos modelos"
+              aria-controls="visit-preset-results"
+              disabled={end === presets.length}
+              onClick={() => setPage((previous) => previous + 1)}
+            >
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+      <div className={styles.presetFeedback} role="status">
+        {latest && (
+          <p className={styles.presetApplied}>
+            <Check size={16} aria-hidden="true" />{" "}
+            <span>Modelo adicionado · {latest}</span>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export function VisitEditor({
   vehicle,
@@ -104,6 +284,35 @@ export function VisitEditor({
       current.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     );
   }
+  function applyPreset(preset: ServicoPronto) {
+    const filled = {
+      tipo: "servico" as const,
+      descricao: preset.descricao,
+      garantia: String(preset.garantiaDias),
+    };
+    setItems((current) => {
+      const empty = current.find((item) => !item.descricao.trim());
+      if (empty) {
+        return current.map((item) =>
+          item.id === empty.id ? { ...item, ...filled } : item,
+        );
+      }
+      if (current.length >= 100) return current;
+      return [...current, { ...newItem(), ...filled }];
+    });
+    if (preset.lembrete && !openVisitId) {
+      const next = nextMaintenance(
+        date,
+        km === "" ? null : Number(km),
+        preset.lembrete.meses,
+        preset.lembrete.km,
+      );
+      setRemind(true);
+      setReminderType(preset.lembrete.tipo);
+      setReminderDate(next.date);
+      setReminderKm(next.km);
+    }
+  }
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError("");
@@ -162,6 +371,7 @@ export function VisitEditor({
       eyebrow="Recepção da oficina"
       open
       wide
+      compactOnShortScreens
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -221,7 +431,7 @@ export function VisitEditor({
               atendimento será salvo como entregue.
             </p>
           )}
-          <div className={styles.sectionHeading}>
+          <div className={styles.visitItemsHeading}>
             <h3>
               {completedService
                 ? "O que foi feito no carro?"
@@ -234,17 +444,40 @@ export function VisitEditor({
               disabled={items.length >= 100}
               onClick={() => setItems((current) => [...current, newItem()])}
             >
-              <Plus /> Adicionar item
+              <Plus /> Novo item
             </Button>
           </div>
+          <ServicePresets
+            canAdd={
+              items.length < 100 || items.some((item) => !item.descricao.trim())
+            }
+            onApply={applyPreset}
+          />
           {items.map((item, index) => (
-            <div key={item.id} className={styles.item}>
-              <div className={styles.sectionHeading}>
-                <strong>Item {index + 1}</strong>
+            <section
+              key={item.id}
+              className={styles.visitCard}
+              aria-labelledby={`visit-item-${item.id}`}
+            >
+              <div className={styles.visitCardHeader}>
+                <span className={styles.visitCardIcon}>
+                  {item.tipo === "servico" ? (
+                    <Wrench size={18} aria-hidden="true" />
+                  ) : (
+                    <Package size={18} aria-hidden="true" />
+                  )}
+                </span>
+                <div className={styles.visitCardTitle}>
+                  <h4 id={`visit-item-${item.id}`}>
+                    {item.tipo === "servico" ? "Serviço" : "Peça ou produto"}{" "}
+                    <span>· Item {index + 1}</span>
+                  </h4>
+                </div>
                 <Button
                   type="button"
                   size="icon"
                   variant="ghost"
+                  className={styles.removeVisitItem}
                   aria-label={"Remover item " + (index + 1)}
                   disabled={items.length === 1}
                   onClick={() =>
@@ -257,15 +490,21 @@ export function VisitEditor({
                 </Button>
               </div>
               <label className={styles.field}>
-                {item.tipo === "servico"
-                  ? completedService
-                    ? "Serviço realizado"
-                    : "Descrição do serviço"
-                  : "Peça / produto utilizado"}
+                <span className={styles.visitFieldCaption}>
+                  <strong>
+                    {item.tipo === "servico"
+                      ? completedService
+                        ? "Serviço realizado"
+                        : "Descrição do serviço"
+                      : "Peça ou produto utilizado"}
+                  </strong>
+                  <small aria-hidden="true">{item.descricao.length}/300</small>
+                </span>
                 <Textarea
                   required
                   maxLength={300}
                   rows={3}
+                  className={styles.visitTextarea}
                   autoCapitalize="sentences"
                   aria-label={
                     (item.tipo === "servico"
@@ -274,14 +513,18 @@ export function VisitEditor({
                     (index + 1)
                   }
                   value={item.descricao}
-                  placeholder="Ex.: Troca de óleo e filtro"
+                  placeholder={
+                    item.tipo === "servico"
+                      ? "Ex.: Troca de óleo e filtro"
+                      : "Ex.: Filtro de óleo"
+                  }
                   onChange={(event) =>
                     updateItem(item.id, { descricao: event.target.value })
                   }
                 />
               </label>
-              <div className={styles.itemGrid}>
-                <label className={styles.field}>
+              <div className={styles.visitItemFields}>
+                <label className={`${styles.field} ${styles.visitItemType}`}>
                   Tipo
                   <Select
                     value={item.tipo}
@@ -296,7 +539,7 @@ export function VisitEditor({
                   </Select>
                 </label>
                 <label className={styles.field}>
-                  Valor (R$) <span>opcional · em branco = R$ 0,00</span>
+                  Valor (R$)
                   <MaskedInput
                     mask="currency"
                     value={item.valor}
@@ -305,6 +548,7 @@ export function VisitEditor({
                       updateItem(item.id, { valor: value })
                     }
                   />
+                  <span>Opcional</span>
                 </label>
                 <label className={styles.field}>
                   Garantia (dias)
@@ -320,83 +564,107 @@ export function VisitEditor({
                   />
                 </label>
               </div>
-            </div>
+            </section>
           ))}
           {!openVisitId && (
             <>
-              <div className={styles.twoColumns}>
-                <label className={styles.field}>
-                  Data da visita
-                  <Input
-                    required
-                    type="date"
-                    max={workshopDay()}
-                    value={date}
-                    onChange={(event) => setDate(event.target.value)}
-                  />
-                </label>
-                <label className={styles.field}>
-                  Quilometragem{" "}
-                  <span>opcional · última {kmLabel(lastKm || null)}</span>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={2147483647}
-                    step={1}
-                    value={km}
-                    onChange={(event) => {
-                      setKm(event.target.value);
-                      setConfirmed(false);
-                    }}
-                    placeholder="Ex.: 48200"
-                  />
-                </label>
-              </div>
-              {lowerKm && (
-                <div className={styles.warning} role="alert">
-                  <TriangleAlert size={20} />
-                  <div>
-                    <strong>Km menor que a última visita</strong>
-                    <p>
-                      O histórico registra {kmLabel(lastKm)}. Confira o
-                      hodômetro antes de continuar.
-                    </p>
-                    <label className={styles.check}>
-                      <input
-                        type="checkbox"
-                        checked={confirmed}
-                        onChange={(event) => setConfirmed(event.target.checked)}
-                      />{" "}
-                      Conferi e confirmo esta quilometragem.
-                    </label>
+              <section
+                className={styles.visitCard}
+                aria-labelledby="visit-details-title"
+              >
+                <div className={styles.visitCardHeader}>
+                  <span className={styles.visitCardIcon}>
+                    <CalendarDays size={18} aria-hidden="true" />
+                  </span>
+                  <div className={styles.visitCardTitle}>
+                    <h4 id="visit-details-title">Dados da visita</h4>
                   </div>
                 </div>
-              )}
-              <label className={styles.field}>
-                Situação
-                <Select
-                  value={status}
-                  onChange={(event) =>
-                    setStatus(event.target.value as OsStatus)
-                  }
-                >
-                  {Object.entries(OS_STATUS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-              <label className={styles.field}>
-                Observações do atendimento <span>opcional</span>
-                <Textarea
-                  maxLength={5000}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder="Diagnóstico e informações do atendimento"
-                />
-              </label>
+                <div className={styles.visitDetailsGrid}>
+                  <label className={styles.field}>
+                    Data da visita
+                    <Input
+                      required
+                      type="date"
+                      max={workshopDay()}
+                      value={date}
+                      onChange={(event) => setDate(event.target.value)}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    Quilometragem
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={2147483647}
+                      step={1}
+                      value={km}
+                      onChange={(event) => {
+                        setKm(event.target.value);
+                        setConfirmed(false);
+                      }}
+                      placeholder="Ex.: 48200"
+                    />
+                    <span>
+                      {lastKm
+                        ? `Último registro: ${kmLabel(lastKm)}`
+                        : "Opcional"}
+                    </span>
+                  </label>
+                  <label className={styles.field}>
+                    Situação
+                    <Select
+                      value={status}
+                      onChange={(event) =>
+                        setStatus(event.target.value as OsStatus)
+                      }
+                    >
+                      {Object.entries(OS_STATUS).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                </div>
+                {lowerKm && (
+                  <div className={styles.warning} role="alert">
+                    <TriangleAlert size={20} />
+                    <div>
+                      <strong>Km menor que a última visita</strong>
+                      <p>
+                        O histórico registra {kmLabel(lastKm)}. Confira o
+                        hodômetro antes de continuar.
+                      </p>
+                      <label className={styles.check}>
+                        <input
+                          type="checkbox"
+                          checked={confirmed}
+                          onChange={(event) =>
+                            setConfirmed(event.target.checked)
+                          }
+                        />{" "}
+                        Conferi e confirmo esta quilometragem.
+                      </label>
+                    </div>
+                  </div>
+                )}
+                <label className={`${styles.field} ${styles.visitNotes}`}>
+                  <span className={styles.visitFieldCaption}>
+                    <strong>Observações do atendimento</strong>
+                    <small>Opcional</small>
+                  </span>
+                  <Textarea
+                    maxLength={5000}
+                    rows={3}
+                    className={styles.visitTextarea}
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    placeholder="Diagnóstico e informações do atendimento"
+                  />
+                </label>
+              </section>
               <label className={styles.check}>
                 <input
                   type="checkbox"

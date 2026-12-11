@@ -47,6 +47,7 @@ export interface Visita {
   observacoes: string | null;
   valor: number | null;
   saida_em?: string | null;
+  gestao_revisao?: number;
   garantia_origem?: {
     os_id: string;
     item_id: string;

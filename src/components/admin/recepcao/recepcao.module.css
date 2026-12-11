@@ -378,10 +378,6 @@
   display: grid;
   gap: 20px;
 }
-.itemGrid {
-  display: grid;
-  gap: 16px;
-}
 .check {
   display: flex;
   align-items: center;
@@ -479,6 +475,360 @@
   border-radius: 14px;
   display: grid;
   gap: 16px;
+}
+.visitCard {
+  --visit-textarea-min: 92px;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(12px, 2.5vw, 20px);
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  background: var(--admin-soft);
+}
+.visitCardHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--admin-line);
+}
+.visitCardIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--admin-danger-bg);
+  color: var(--primary);
+}
+.visitCardTitle {
+  flex: 1;
+  min-width: 0;
+}
+.visitCardTitle h4 {
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.visitCardTitle h4 span {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.visitCardHeader > .removeVisitItem {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  color: var(--admin-muted);
+}
+.visitCardHeader > .removeVisitItem:not(:disabled):hover {
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-fg);
+}
+.field > .visitFieldCaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.visitFieldCaption strong {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.visitFieldCaption small {
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+:global(#visit-form) textarea.visitTextarea {
+  width: 100%;
+  min-height: var(--visit-textarea-min);
+  max-height: min(300px, max(104px, 48svh));
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+@supports (field-sizing: content) {
+  .visitCard textarea.visitTextarea {
+    field-sizing: content;
+  }
+}
+@media (max-height: 480px) {
+  .visitCard {
+    --visit-textarea-min: 72px;
+  }
+}
+.visitItemFields,
+.visitDetailsGrid {
+  display: grid;
+  gap: 10px 14px;
+  align-items: start;
+}
+.visitItemFields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.visitDetailsGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.visitItemFields > .field,
+.visitDetailsGrid > .field {
+  gap: 5px;
+  min-width: 0;
+}
+.visitCard :is(input, select, textarea) {
+  min-width: 0;
+  scroll-margin-block: 12px;
+}
+.visitNotes {
+  padding-top: 12px;
+  border-top: 1px solid var(--admin-line);
+}
+@media (max-width: 639px) {
+  .visitCard {
+    gap: 12px;
+  }
+  .visitCardHeader {
+    padding-bottom: 6px;
+  }
+  .visitItemFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+  }
+  .visitItemType {
+    grid-column: 1 / -1;
+  }
+}
+.presets {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(12px, 2.5vw, 20px);
+  border: 1px solid var(--admin-line);
+  border-radius: 16px;
+  background: var(--admin-soft);
+}
+.visitItemsHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.visitItemsHeading > button {
+  min-height: 44px;
+}
+.presetHeader {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.presetIcon,
+.presetAdd {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--primary);
+  background: var(--admin-danger-bg);
+  border-radius: 9px;
+}
+.presetIcon {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--admin-danger-line);
+}
+.presetHeader h4 {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+.presetHeader p {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-muted);
+}
+.presetFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.presetFilters .field {
+  gap: 5px;
+}
+.presetFilters :is(input, select) {
+  min-width: 0;
+  min-height: 46px;
+  background: var(--card);
+}
+.presetSearch {
+  position: relative;
+  min-width: 0;
+}
+.presetSearch > svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--admin-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.presetSearch input {
+  padding-inline: 38px 12px;
+}
+.presetSearch input:not(:placeholder-shown) {
+  padding-inline-end: 44px;
+}
+.presetSearch input::-webkit-search-cancel-button {
+  display: none;
+}
+.presetSearch > button {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  border: 0;
+}
+.presetList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.presetList button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 55px;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.presetName {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.presetName strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.presetName small {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--admin-muted);
+}
+.presetAdd {
+  width: 25px;
+  height: 25px;
+}
+.presetFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.presetPager {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.presetPager button,
+.presetSearch > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  color: var(--admin-muted);
+  cursor: pointer;
+}
+.presetPager button {
+  border: 1px solid var(--admin-line);
+  background: var(--card);
+}
+.presetList button:disabled,
+.presetPager button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.presets button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .presetList button:not(:disabled):hover,
+  .presetPager button:not(:disabled):hover {
+    border-color: var(--primary);
+  }
+  .presetSearch > button:hover {
+    color: var(--foreground);
+  }
+}
+.presetEmpty {
+  padding: 14px;
+  border: 1px dashed var(--admin-line);
+  border-radius: 10px;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+.presetFeedback:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.presetApplied {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-success-line);
+  border-radius: 9px;
+  background: var(--admin-success-bg);
+  color: var(--admin-success-fg);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.presetApplied svg {
+  flex-shrink: 0;
+}
+@media (max-width: 639px) {
+  .presets {
+    gap: 11px;
+  }
+  .presetFilters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .presetList {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 117px), 1fr));
+  }
+  .presetName strong {
+    font-size: 12px;
+  }
 }
 .servicePrompt {
   padding: 14px 16px;
@@ -596,6 +946,22 @@
 }
 .visit h3 {
   font-size: 20px;
+}
+.visitManagement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.visitManagement button {
+  min-height: 44px;
+}
+.visitManagement button:last-child {
+  color: var(--admin-danger-fg);
+}
+@media (max-width: 639px) {
+  .visitManagement button {
+    flex: 1 1 auto;
+  }
 }
 .status {
   display: inline-flex;
@@ -920,9 +1286,6 @@ iframe.preview {
   .twoColumns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .itemGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1032,11 +1395,45 @@ iframe.preview {
     min-height: 44px;
     white-space: normal;
   }
+  .form .sectionHeading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .form .sectionHeading > button {
+    width: 100%;
+  }
+  .reminder,
+  .statusForm,
+  .customer,
+  .uploadRow,
+  .total {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .statusForm > button,
+  .reminder > a,
+  .reminder > button {
+    width: 100%;
+    justify-content: center;
+  }
+  .itemList > li,
+  .itemRow {
+    flex-direction: column;
+  }
+  .itemActions {
+    align-items: stretch;
+    white-space: normal;
+  }
+  .itemActions > button {
+    width: 100%;
+  }
+  .profileFacts {
+    grid-template-columns: 1fr;
+  }
   .form {
     gap: 16px;
   }
-  .twoColumns,
-  .itemGrid {
+  .twoColumns {
     gap: 14px;
   }
   .field :is(input, textarea, select) {
