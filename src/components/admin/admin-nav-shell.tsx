@@ -22,7 +22,7 @@ type BadgeMap = Partial<Record<AdminTab, number>>;
 const groups: { label: string; items: AdminTab[] }[] = [
   {
     label: "Operação",
-    items: ["visao", "recepcao", "agendamentos", "fila", "agenda"],
+    items: ["visao", "recepcao", "programacao", "agendamentos", "fila", "agenda"],
   },
   { label: "Gestão", items: ["documentos", "portfolio"] },
   { label: "Administração", items: ["estatisticas", "footer", "config"] },

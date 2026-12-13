@@ -69,6 +69,10 @@ test("resume accepts only local admin screens and preserves section / vehicle li
     n.adminResumePath("/admin/dashboard/recepcao?veiculo=123#ignored"),
     "/admin/dashboard/recepcao?veiculo=123",
   );
+  assert.equal(
+    n.adminResumePath("/admin/dashboard/programacao?semana=2026-12-14"),
+    "/admin/dashboard/programacao?semana=2026-12-14",
+  );
   for (const unsafe of [
     null,
     "",

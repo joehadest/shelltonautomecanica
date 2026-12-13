@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   CarFront,
   CalendarClock,
+  CalendarRange,
   ListOrdered,
   LayoutGrid,
   BarChart3,
@@ -15,6 +16,7 @@ import {
 export type AdminTab =
   | "visao"
   | "recepcao"
+  | "programacao"
   | "agendamentos"
   | "fila"
   | "agenda"
@@ -41,6 +43,14 @@ export const ADMIN_NAV: AdminNavItem[] = [
     description: "Identifique o veículo e acompanhe cada atendimento.",
     shortLabel: "Recepção",
     icon: CarFront,
+    mobilePrimary: true,
+  },
+  {
+    id: "programacao",
+    label: "Programação semanal",
+    description: "Caderno semanal de carros marcados por dia na oficina.",
+    shortLabel: "Semana",
+    icon: CalendarRange,
     mobilePrimary: true,
   },
   {
@@ -116,4 +126,10 @@ export const ADMIN_MOBILE_MORE = ADMIN_NAV.filter((t) => !t.mobilePrimary);
 
 export function isAdminMoreTab(tab: AdminTab) {
   return ADMIN_MOBILE_MORE.some((t) => t.id === tab);
+}
+
+export function adminTabHref(tab: AdminTab): string {
+  if (tab === "recepcao") return "/admin/dashboard/recepcao";
+  if (tab === "programacao") return "/admin/dashboard/programacao";
+  return "/admin/dashboard?secao=" + tab;
 }

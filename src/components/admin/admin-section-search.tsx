@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, ArrowUpRight } from "lucide-react";
-import { ADMIN_NAV, type AdminTab } from "./admin-nav";
+import { ADMIN_NAV, adminTabHref, type AdminTab } from "./admin-nav";
 import { DocumentoModal } from "./documento-modal";
 import { Input } from "@/components/ui/input";
 
@@ -30,11 +30,7 @@ export function AdminSectionSearch() {
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
   function select(id: AdminTab) {
-    router.push(
-      id === "recepcao"
-        ? "/admin/dashboard/recepcao"
-        : "/admin/dashboard?secao=" + id,
-    );
+    router.push(adminTabHref(id));
     setOpen(false);
   }
   return (
