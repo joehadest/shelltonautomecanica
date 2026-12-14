@@ -97,12 +97,12 @@ export function RescheduleModal({
       eyebrow="Remarcar entrada"
       title="Mover carro para outra data"
       description="Escolha rapidamente um novo dia ou ajuste o turno."
-      footer={
+      footer={(close) => (
         <>
           <Button
             type="button"
             variant="outline"
-            onClick={onClose}
+            onClick={close}
             disabled={saving}
           >
             Cancelar
@@ -112,7 +112,7 @@ export function RescheduleModal({
             {saving ? "Movendo..." : "Confirmar remarcação"}
           </Button>
         </>
-      }
+      )}
     >
       <form
         id="reschedule-form"

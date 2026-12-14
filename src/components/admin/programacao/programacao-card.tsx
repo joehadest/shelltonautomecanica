@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import {
+  ArrowUpRight,
   CalendarClock,
+  CarFront,
   Check,
   ChevronDown,
   Clock,
@@ -11,6 +14,7 @@ import {
   Trash2,
   User,
 } from "lucide-react";
+import { OS_STATUS } from "@/lib/recepcao/types";
 import {
   PROGRAMACAO_STATUS_LABEL,
   PROGRAMACAO_STATUS_NEXT,
@@ -18,6 +22,7 @@ import {
   type ProgramacaoItem,
   type ProgramacaoStatus,
 } from "@/lib/programacao/types";
+import type { ProgramacaoReceptionLink } from "@/lib/programacao/sync";
 import {
   buildWhatsappUrl,
   formatStoredPhone,
@@ -29,7 +34,9 @@ import styles from "./programacao.module.css";
 interface ProgramacaoCardProps {
   item: ProgramacaoItem;
   busy?: boolean;
+  receptionLink?: ProgramacaoReceptionLink | null;
   onStatusChange: (item: ProgramacaoItem, status: ProgramacaoStatus) => void;
+  onCheckInReception: (item: ProgramacaoItem) => void;
   onEdit: (item: ProgramacaoItem) => void;
   onReschedule: (item: ProgramacaoItem) => void;
   onDelete: (item: ProgramacaoItem) => void;
@@ -38,7 +45,9 @@ interface ProgramacaoCardProps {
 export function ProgramacaoCard({
   item,
   busy = false,
+  receptionLink = null,
   onStatusChange,
+  onCheckInReception,
   onEdit,
   onReschedule,
   onDelete,
@@ -47,6 +56,12 @@ export function ProgramacaoCard({
   const whatsappUrl = buildWhatsappUrl(item);
   const formattedPhone = formatStoredPhone(item.telefone);
   const formattedPlaca = formatStoredPlaca(item.placa);
+
+  const hasLinkedOs = Boolean(receptionLink?.osId);
+  const canQuickCheckIn =
+    item.status === "agendado" ||
+    item.status === "confirmado" ||
+    (item.status === "na_oficina" && !hasLinkedOs);
 
   return (
     <article className={styles.card} data-status={item.status}>
@@ -99,6 +114,22 @@ export function ProgramacaoCard({
 
       <p className={styles.serviceBox}>{item.servico}</p>
 
+      {receptionLink && (
+        <Link
+          href={`/admin/dashboard/recepcao?veiculo=${receptionLink.vehicleId}`}
+          className={styles.receptionLinkBar}
+          data-os-status={receptionLink.osStatus ?? "cadastrado"}
+        >
+          <CarFront size={13} />
+          <span>
+            {receptionLink.osStatus
+              ? `Recepção · ${OS_STATUS[receptionLink.osStatus]}`
+              : "Cadastrado na Recepção"}
+          </span>
+          <ArrowUpRight size={13} className={styles.receptionLinkArrow} />
+        </Link>
+      )}
+
       <div className={styles.cardActions}>
         <div className={styles.cardPrimaryActions}>
           {nextStep && (
@@ -106,10 +137,29 @@ export function ProgramacaoCard({
               type="button"
               className={`${styles.miniBtn} ${styles.miniBtnAdvance}`}
               disabled={busy}
-              onClick={() => onStatusChange(item, nextStep.status)}
+              onClick={() =>
+                nextStep.status === "na_oficina"
+                  ? onCheckInReception(item)
+                  : onStatusChange(item, nextStep.status)
+              }
             >
               <Check size={13} />
-              {nextStep.label}
+              {nextStep.status === "na_oficina"
+                ? "Chegou · Recepção"
+                : nextStep.label}
+            </button>
+          )}
+
+          {canQuickCheckIn && nextStep?.status !== "na_oficina" && (
+            <button
+              type="button"
+              className={`${styles.miniBtn} ${styles.miniBtnReception}`}
+              disabled={busy}
+              onClick={() => onCheckInReception(item)}
+              title="Abrir ou vincular entrada na Recepção sem redigitar"
+            >
+              <CarFront size={13} />
+              {item.status === "na_oficina" ? "Abrir OS" : "Dar entrada"}
             </button>
           )}
 

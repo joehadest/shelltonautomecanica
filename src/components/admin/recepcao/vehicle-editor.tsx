@@ -89,9 +89,9 @@ export function VehicleEditor({
       }}
       title={vehicle ? "Cadastro do veículo" : "Cadastro rápido"}
       description="Placa e modelo são suficientes para começar."
-      footer={
+      footer={(close) => (
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={close} disabled={busy}>
             Cancelar
           </Button>
           <Button type="submit" form="vehicle-form" disabled={busy}>
@@ -99,7 +99,7 @@ export function VehicleEditor({
             {registerService ? "Salvar e registrar entrada" : "Salvar cadastro"}
           </Button>
         </>
-      }
+      )}
     >
       <form id="vehicle-form" onSubmit={save} className={styles.form}>
         <fieldset disabled={busy} className={styles.form}>

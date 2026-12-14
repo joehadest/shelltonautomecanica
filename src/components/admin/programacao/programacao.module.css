@@ -382,6 +382,42 @@
   align-items: start;
 }
 
+.weekGrid[data-direction="next"] {
+  animation: prog-week-next 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.weekGrid[data-direction="prev"] {
+  animation: prog-week-prev 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes prog-week-next {
+  from {
+    opacity: 0;
+    translate: 16px 0;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+@keyframes prog-week-prev {
+  from {
+    opacity: 0;
+    translate: -16px 0;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weekGrid[data-direction] {
+    animation: none !important;
+  }
+}
+
 .dayColumn {
   display: flex;
   flex-direction: column;
@@ -618,12 +654,15 @@
 }
 
 .statusSelect {
-  appearance: none;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background-image: none !important;
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 11.5px !important;
   font-weight: 700;
-  padding: 4px 24px 4px 9px;
-  min-height: 28px;
+  padding: 4px 24px 4px 10px !important;
+  min-height: 28px !important;
+  height: 28px !important;
   border-radius: 999px !important;
   border-width: 1px;
   border-style: solid;
@@ -1558,5 +1597,189 @@
   .iconBtn {
     width: 36px;
     height: 36px;
+  }
+}
+
+/* ---------- Vínculo sincronizado com a Recepção ---------- */
+.receptionLinkBar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(59, 130, 246, 0.34);
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563eb;
+  font-size: 11.5px;
+  font-weight: 650;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.receptionLinkBar:hover {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.52);
+}
+
+.receptionLinkBar[data-os-status="entregue"] {
+  border-color: var(--admin-success-line);
+  background: var(--admin-success-bg);
+  color: var(--admin-success-fg);
+}
+
+.receptionLinkBar[data-os-status="pronto"] {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.11);
+  color: #059669;
+}
+
+.receptionLinkBar[data-os-status="aguardando_peca"] {
+  border-color: var(--admin-warn-line);
+  background: var(--admin-warn-bg);
+  color: var(--admin-warn-fg);
+}
+
+.receptionLinkBar[data-os-status="cadastrado"] {
+  border-color: var(--border);
+  background: var(--admin-soft);
+  color: var(--admin-muted);
+}
+
+:global([data-admin-theme="dark"]) .receptionLinkBar {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.14);
+}
+
+:global([data-admin-theme="dark"]) .receptionLinkBar[data-os-status="pronto"] {
+  color: #6ee7b7;
+}
+
+:global([data-admin-theme="dark"]) .receptionLinkBar[data-os-status="entregue"] {
+  color: var(--admin-success-fg);
+  background: var(--admin-success-bg);
+}
+
+:global([data-admin-theme="dark"]) .receptionLinkBar[data-os-status="cadastrado"] {
+  color: var(--admin-muted);
+  background: var(--admin-soft);
+}
+
+.receptionLinkArrow {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.miniBtnReception {
+  border-color: rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563eb;
+}
+
+.miniBtnReception:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.55);
+}
+
+:global([data-admin-theme="dark"]) .miniBtnReception {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.checkinServicePreview {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--admin-border-soft);
+  background: var(--card);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+
+.checkinError {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--admin-danger-line);
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-fg);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.receptionSyncBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-radius: 15px;
+  border: 1px solid rgba(59, 130, 246, 0.34);
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.1) 0%,
+    var(--card) 70%
+  );
+}
+
+.receptionSyncInfo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.receptionSyncIcon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.12);
+  color: #2563eb;
+}
+
+:global([data-admin-theme="dark"]) .receptionSyncIcon {
+  color: #93c5fd;
+}
+
+.receptionSyncKicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #2563eb;
+}
+
+:global([data-admin-theme="dark"]) .receptionSyncKicker {
+  color: #93c5fd;
+}
+
+.receptionSyncInfo strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.receptionSyncInfo p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--admin-muted);
+  line-height: 1.45;
+}
+
+@media (max-width: 639px) {
+  .receptionSyncBanner > button {
+    width: 100%;
+    justify-content: center;
   }
 }

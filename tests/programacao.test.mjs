@@ -34,6 +34,12 @@ const utils = loadTs("../src/lib/programacao/utils.ts", {
   "@/lib/masks": masks,
   "./types": types,
 });
+const servicos = loadTs("../src/lib/recepcao/servicos.ts");
+const syncHelpers = loadTs("../src/lib/programacao/sync-helpers.ts", {
+  "@/lib/recepcao/servicos": servicos,
+  "./types": types,
+  "./utils": utils,
+});
 
 test("cálculos de semana, ordenação diária, busca e link de WhatsApp", () => {
   // 2026-12-13 é domingo -> segunda-feira da semana é 2026-12-07
@@ -265,6 +271,249 @@ test("migration SQL da programação semanal é idempotente e aplica RLS correta
       ),
     );
     assert.equal(deleted.rows.length, 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test("helpers de sincronização bidirecional Recepção <-> Programação Semanal", () => {
+  // 1. Conversão de serviços agendados para itens editáveis da OS
+  const parsed = syncHelpers.parseScheduledServicesToItems(
+    "Troca de óleo e filtro + Pastilhas de freio — Cliente traz o filtro",
+  );
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].tipo, "servico");
+  assert.ok(parsed[0].descricao.length > 0);
+  assert.equal(parsed[2].descricao, "Cliente traz o filtro");
+
+  const emptyParsed = syncHelpers.parseScheduledServicesToItems("   ");
+  assert.equal(emptyParsed.length, 1);
+
+  // 2. Correspondência de agendamento ativo ao dar entrada na Recepção
+  const baseItems = [
+    {
+      id: "p1",
+      data_prevista: "2026-12-14",
+      turno: "manha",
+      horario: null,
+      veiculo: "Honda Fit",
+      placa: "MXS-0C68",
+      cliente_nome: "Michell",
+      telefone: "11999990000",
+      servico: "Troca de óleo",
+      status: "confirmado",
+      veiculo_id: null,
+      os_id: null,
+      created_at: "2026-12-10T10:00:00Z",
+      updated_at: "2026-12-10T10:00:00Z",
+    },
+    {
+      id: "p2",
+      data_prevista: "2026-12-28",
+      turno: "tarde",
+      horario: null,
+      veiculo: "Honda Fit",
+      placa: "MXS-0C68",
+      cliente_nome: "Michell",
+      telefone: null,
+      servico: "Revisão",
+      status: "agendado",
+      veiculo_id: null,
+      os_id: null,
+      created_at: "2026-12-11T10:00:00Z",
+      updated_at: "2026-12-11T10:00:00Z",
+    },
+  ];
+  const matched = syncHelpers.findMatchingProgramacaoForVisit(baseItems, {
+    veiculoId: "veh-1",
+    placa: "MXS0C68",
+    visitDate: "2026-12-14",
+  });
+  assert.equal(matched?.id, "p1");
+
+  // 3. Montagem de card na Programação a partir de entrada avulsa na Recepção (mesmo sem nome do cliente)
+  const createdInput = syncHelpers.buildProgramacaoInputFromVisit({
+    veiculo: {
+      id: "veh-2",
+      placa: "ABC1D23",
+      modelo: "Gol 1.6",
+      marca: "Volkswagen",
+      ano: 2020,
+      cor: "Branco",
+      cliente: { nome: null, telefone: null, anonimizado_em: null },
+    },
+    osId: "os-2",
+    visitDate: "2026-12-14",
+    status: "na_oficina",
+    itemDescriptions: ["Revisão de freios", "Alinhamento"],
+  });
+  assert.equal(createdInput.cliente_nome, "Cliente na oficina");
+  assert.equal(createdInput.status, "na_oficina");
+  assert.equal(createdInput.veiculo_id, "veh-2");
+  assert.equal(createdInput.os_id, "os-2");
+  assert.equal(createdInput.servico, "Revisão de freios + Alinhamento");
+
+  // 4. Mescla de serviços sem duplicação (ignorando acentos/maiúsculas)
+  assert.equal(
+    syncHelpers.mergeServiceText("Troca de óleo", [
+      "troca de oleo",
+      "Pastilhas de freio",
+    ]),
+    "Troca de óleo + Pastilhas de freio",
+  );
+
+  // 5. Ordenação de veículos previstos na Recepção (Hoje primeiro)
+  const arrivals = syncHelpers.filterUpcomingScheduledArrivals(
+    [
+      { ...baseItems[0], id: "future", data_prevista: "2026-12-16" },
+      { ...baseItems[0], id: "today", data_prevista: "2026-12-14" },
+      { ...baseItems[0], id: "in-shop", data_prevista: "2026-12-14", status: "na_oficina" },
+    ],
+    "2026-12-14",
+  );
+  assert.deepEqual(
+    arrivals.map((x) => x.id),
+    ["today", "future"],
+  );
+});
+
+test("migration 20261214 sincroniza status da OS com Programação e preserva histórico em exclusões", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      insert into auth.users values('00000000-0000-4000-8000-000000000001');
+      create function auth.uid() returns uuid language sql as
+        'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+      grant usage on schema auth to anon, authenticated;
+      grant execute on function auth.uid() to anon, authenticated;
+      create schema storage;
+      create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+      create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+      create function storage.foldername(text) returns text[] language sql as 'select string_to_array($1,''/'')';
+    `);
+
+    const migrations = [
+      "../db/migrations/20261206_recepcao.sql",
+      "../db/migrations/20261208_excluir_servico.sql",
+      "../db/migrations/20261208_excluir_veiculo.sql",
+      "../db/migrations/20261209_controle_recepcao.sql",
+      "../db/migrations/20261211_gerenciar_entradas.sql",
+      "../db/migrations/20261213_programacao_semanal.sql",
+      "../db/migrations/20261214_sincronizar_recepcao_programacao.sql",
+      // Executa 20261214 duas vezes para validar idempotência
+      "../db/migrations/20261214_sincronizar_recepcao_programacao.sql",
+    ];
+    for (const file of migrations) {
+      await db.exec(readFileSync(new URL(file, import.meta.url), "utf8"));
+    }
+
+    const adminId = "00000000-0000-4000-8000-000000000001";
+    async function asAdmin(fn) {
+      return db.transaction(async (tx) => {
+        await tx.exec("set local role authenticated;");
+        await tx.exec(`set local "request.jwt.claim.sub" = '${adminId}';`);
+        return fn(tx);
+      });
+    }
+
+    // Cria veículo e OS aberta na Recepção
+    const vehicleRes = await asAdmin((tx) =>
+      tx.query("select public.oficina_salvar_veiculo($1::jsonb) as id;", [
+        JSON.stringify({
+          placa: "ABC1D23",
+          modelo: "Civic 2020",
+          nome: "Carlos",
+          telefone: "11988887777",
+        }),
+      ]),
+    );
+    const vehicleId = vehicleRes.rows[0].id;
+    const osId = "11111111-1111-4111-8111-111111111111";
+
+    await asAdmin((tx) =>
+      tx.query("select public.oficina_criar_os($1::jsonb);", [
+        JSON.stringify({
+          id: osId,
+          veiculo_id: vehicleId,
+          data: "2026-12-14T12:00:00-03:00",
+          status: "na_oficina",
+          itens: [
+            {
+              tipo: "servico",
+              descricao: "Troca de correia",
+              valor: 350,
+              garantia_dias: 90,
+            },
+          ],
+        }),
+      ]),
+    );
+
+    // Vincula card na Programação Semanal ao veículo e à OS
+    const progRes = await asAdmin((tx) =>
+      tx.query(
+        `insert into public.oficina_programacao
+          (data_prevista, turno, veiculo, placa, cliente_nome, servico, status, veiculo_id, os_id)
+        values
+          ('2026-12-14', 'manha', 'Civic 2020', 'ABC1D23', 'Carlos', 'Troca de correia', 'na_oficina', $1, $2)
+        returning id, status;`,
+        [vehicleId, osId],
+      ),
+    );
+    const progId = progRes.rows[0].id;
+
+    // Índice único parcial impede vincular um segundo card à mesma OS
+    await assert.rejects(() =>
+      asAdmin((tx) =>
+        tx.query(
+          `insert into public.oficina_programacao
+            (data_prevista, turno, veiculo, cliente_nome, servico, status, veiculo_id, os_id)
+          values
+            ('2026-12-14', 'tarde', 'Civic 2020', 'Carlos', 'Duplicado', 'na_oficina', $1, $2);`,
+          [vehicleId, osId],
+        ),
+      ),
+    );
+
+    // Gatilho: registrar saída (entregue) na Recepção conclui automaticamente a Programação Semanal
+    await asAdmin((tx) =>
+      tx.query("select public.oficina_status_os($1::uuid, 'entregue');", [
+        osId,
+      ]),
+    );
+    const synced = await asAdmin((tx) =>
+      tx.query(
+        "select status, veiculo_id, os_id from public.oficina_programacao where id = $1;",
+        [progId],
+      ),
+    );
+    assert.equal(synced.rows[0].status, "concluido");
+
+    // Excluir veículo na Recepção não falha e preserva o registro semanal com vínculos nulos (on delete set null)
+    const vehRow = await asAdmin((tx) =>
+      tx.query("select updated_at from public.oficina_veiculos where id = $1;", [
+        vehicleId,
+      ]),
+    );
+    await asAdmin((tx) =>
+      tx.query(
+        "select public.oficina_excluir_veiculo($1::uuid, $2::timestamptz);",
+        [vehicleId, vehRow.rows[0].updated_at],
+      ),
+    );
+    const afterDelete = await asAdmin((tx) =>
+      tx.query(
+        "select status, veiculo_id, os_id from public.oficina_programacao where id = $1;",
+        [progId],
+      ),
+    );
+    assert.equal(afterDelete.rows.length, 1);
+    assert.equal(afterDelete.rows[0].veiculo_id, null);
+    assert.equal(afterDelete.rows[0].os_id, null);
   } finally {
     await db.close();
   }

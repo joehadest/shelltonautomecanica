@@ -1049,7 +1049,7 @@
   backdrop-filter: blur(7px);
 }
 .modal[open] {
-  animation: document-modal-in 0.2s ease-out;
+  will-change: opacity, translate;
 }
 .modalFrame {
   display: flex;

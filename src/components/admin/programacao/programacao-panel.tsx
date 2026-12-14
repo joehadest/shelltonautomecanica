@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
   ArrowRight,
   CalendarDays,
   CalendarPlus,
+  CarFront,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -20,7 +21,17 @@ import { Input } from "@/components/ui/input";
 import {
   programacaoApi,
   ProgramacaoSetupError,
+  type ReceptionSnapshot,
 } from "@/lib/programacao/client";
+import {
+  checkInProgramacaoToRecepcao,
+  completeProgramacaoAndRecepcao,
+  resolveReceptionLink,
+} from "@/lib/programacao/sync";
+import {
+  buildProgramacaoInputFromVisit,
+  normalizePlateKey,
+} from "@/lib/programacao/sync-helpers";
 import {
   PROGRAMACAO_STATUS_LABEL,
   PROGRAMACAO_STATUS_ORDER,
@@ -42,10 +53,18 @@ import {
   startOfWeekMonday,
   todayIso,
 } from "@/lib/programacao/utils";
+import { CheckInModal } from "./checkin-modal";
 import { ProgramacaoCard } from "./programacao-card";
 import { ProgramacaoFormModal } from "./programacao-form-modal";
 import { RescheduleModal } from "./reschedule-modal";
 import styles from "./programacao.module.css";
+
+const EMPTY_RECEPTION_SNAPSHOT: ReceptionSnapshot = {
+  vehiclesById: {},
+  vehiclesByPlate: {},
+  activeOsByVehicleId: {},
+  osById: {},
+};
 
 type StatusFilter = "todos" | ProgramacaoStatus;
 
@@ -61,7 +80,21 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
       ? startOfWeekMonday(initialWeek)
       : currentMonday,
   );
+  const [weekDirection, setWeekDirection] = useState<"next" | "prev" | "none">(
+    "none",
+  );
+
+  function goToWeek(nextMondayTarget: string) {
+    setWeekMonday((prev) => {
+      if (nextMondayTarget > prev) setWeekDirection("next");
+      else if (nextMondayTarget < prev) setWeekDirection("prev");
+      return nextMondayTarget;
+    });
+  }
   const [items, setItems] = useState<ProgramacaoItem[]>([]);
+  const [receptionSnapshot, setReceptionSnapshot] = useState<ReceptionSnapshot>(
+    EMPTY_RECEPTION_SNAPSHOT,
+  );
   const [loading, setLoading] = useState(true);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,11 +109,17 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
   } | null>(null);
   const [reschedulingItem, setReschedulingItem] =
     useState<ProgramacaoItem | null>(null);
+  const [checkInItem, setCheckInItem] = useState<ProgramacaoItem | null>(null);
+  const [importingReception, setImportingReception] = useState(false);
 
-  const fetchAll = useCallback(async () => {
+  async function fetchAll() {
     try {
-      const data = await programacaoApi.listAll();
+      const [data, snapshot] = await Promise.all([
+        programacaoApi.listAll(),
+        programacaoApi.listReceptionSnapshot(),
+      ]);
       setItems(data);
+      setReceptionSnapshot(snapshot);
       setSetupError(null);
       setLoadError(null);
     } catch (error) {
@@ -97,48 +136,57 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }
 
-  const handleRetry = useCallback(() => {
+  function handleRetry() {
     setLoading(true);
     void fetchAll();
-  }, [fetchAll]);
+  }
 
   useEffect(() => {
     let active = true;
-    void programacaoApi
-      .listAll()
-      .then((data) => {
-        if (!active) return;
-        setItems(data);
-        setSetupError(null);
-        setLoadError(null);
-      })
-      .catch((error) => {
-        if (!active) return;
-        if (error instanceof ProgramacaoSetupError) {
-          setSetupError(error.message);
+    const syncAll = () =>
+      Promise.all([
+        programacaoApi.listAll(),
+        programacaoApi.listReceptionSnapshot(),
+      ])
+        .then(([data, snapshot]) => {
+          if (!active) return;
+          setItems(data);
+          setReceptionSnapshot(snapshot);
+          setSetupError(null);
           setLoadError(null);
-        } else {
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Não foi possível carregar a programação semanal.",
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+        })
+        .catch((error) => {
+          if (!active) return;
+          if (error instanceof ProgramacaoSetupError) {
+            setSetupError(error.message);
+            setLoadError(null);
+          } else {
+            setLoadError(
+              error instanceof Error
+                ? error.message
+                : "Não foi possível carregar a programação semanal.",
+            );
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
 
-    const unsubscribe = programacaoApi.subscribe(() => {
-      void fetchAll();
-    });
+    void syncAll();
+
+    const unsubscribe = programacaoApi.subscribe(
+      () => {
+        void syncAll();
+      },
+      { includeOs: true },
+    );
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [fetchAll]);
+  }, []);
 
   const weekDays = useMemo(
     () => getWeekDays(weekMonday, today),
@@ -217,6 +265,88 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
     [itemsInVisibleWeek],
   );
 
+  // OS em aberto na Recepção que ainda não possuem card correspondente na Programação Semanal
+  const unlinkedOpenReception = useMemo(() => {
+    const openOsList = Object.values(receptionSnapshot.activeOsByVehicleId);
+    if (openOsList.length === 0) return [];
+    return openOsList
+      .map((os) => ({
+        os,
+        vehicle: receptionSnapshot.vehiclesById[os.veiculo_id] ?? null,
+      }))
+      .filter(({ os, vehicle }) => {
+        if (!vehicle) return false;
+        const plateKey = normalizePlateKey(vehicle.placa);
+        const alreadyInSchedule = items.some((item) => {
+          if (item.status === "cancelado") return false;
+          if (item.os_id && item.os_id === os.id) return true;
+          if (item.status !== "na_oficina" && item.status !== "agendado" && item.status !== "confirmado") {
+            return false;
+          }
+          if (item.veiculo_id && item.veiculo_id === vehicle.id) return true;
+          return Boolean(plateKey) && normalizePlateKey(item.placa) === plateKey;
+        });
+        return !alreadyInSchedule;
+      });
+  }, [items, receptionSnapshot]);
+
+  async function handleImportOpenReception() {
+    if (importingReception || unlinkedOpenReception.length === 0) return;
+    setImportingReception(true);
+    try {
+      const createdList: ProgramacaoItem[] = [];
+      for (const { os, vehicle } of unlinkedOpenReception) {
+        if (!vehicle) continue;
+        const parsedDate = os.data ? new Date(os.data) : new Date();
+        const visitIso = Number.isNaN(parsedDate.getTime())
+          ? today
+          : todayIso(parsedDate);
+        const input = buildProgramacaoInputFromVisit({
+          veiculo: {
+            id: vehicle.id,
+            placa: vehicle.placa,
+            modelo: vehicle.modelo,
+            marca: vehicle.marca,
+            ano: vehicle.ano,
+            cor: vehicle.cor,
+            cliente: {
+              nome: vehicle.cliente_nome,
+              telefone: vehicle.telefone,
+              anonimizado_em: null,
+            },
+          },
+          osId: os.id,
+          visitDate: visitIso,
+          status: os.status,
+          itemDescriptions: (os.itens ?? []).map((i) => i.descricao),
+          observacoes: os.observacoes ?? undefined,
+        });
+        const created = await programacaoApi.create(input);
+        createdList.push(created);
+      }
+      if (createdList.length > 0) {
+        setItems((prev) => [...prev, ...createdList]);
+        const targetMonday = startOfWeekMonday(createdList[0].data_prevista);
+        if (targetMonday !== weekMonday) {
+          goToWeek(targetMonday);
+        }
+        toast.success(
+          createdList.length === 1
+            ? `${createdList[0].veiculo} trazido da Recepção para a semana!`
+            : `${createdList.length} veículos trazidos da Recepção para a semana!`,
+        );
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível sincronizar os carros abertos da Recepção.",
+      );
+    } finally {
+      setImportingReception(false);
+    }
+  }
+
   // Alerta da próxima semana (sempre relativo à semana real atual)
   const nextWeekActive = useMemo(() => {
     const start = addDays(startOfWeekMonday(today), 7);
@@ -275,11 +405,72 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
       setItems((prev) => [...prev, created]);
       const targetMonday = startOfWeekMonday(created.data_prevista);
       if (targetMonday !== weekMonday) {
-        setWeekMonday(targetMonday);
+        goToWeek(targetMonday);
+      }
+      if (created.status === "na_oficina") {
+        // Se já foi criado como "Na oficina", tenta abrir a OS na Recepção automaticamente
+        try {
+          const checkIn = await checkInProgramacaoToRecepcao(created);
+          if (checkIn.status === "checked_in") {
+            setItems((prev) =>
+              prev.map((row) =>
+                row.id === created.id ? checkIn.updatedItem : row,
+              ),
+            );
+            const snapshot = await programacaoApi.listReceptionSnapshot();
+            setReceptionSnapshot(snapshot);
+            toast.success(
+              `${created.veiculo} agendado e aberto automaticamente na Recepção!`,
+            );
+            return;
+          }
+          if (checkIn.status === "needs_plate") {
+            setCheckInItem(created);
+            toast.info(
+              `${created.veiculo} salvo! Informe a placa para abrir na Recepção.`,
+            );
+            return;
+          }
+        } catch {
+          // Mantém o card salvo normalmente mesmo se a Recepção não estiver configurada.
+        }
       }
       toast.success(
         `${created.veiculo} agendado para ${formatShortDayLabel(created.data_prevista)}!`,
       );
+    }
+  }
+
+  async function handleCheckInToRecepcao(item: ProgramacaoItem) {
+    setBusyId(item.id);
+    try {
+      const result = await checkInProgramacaoToRecepcao(item);
+      if (result.status === "needs_plate") {
+        setCheckInItem(item);
+        return;
+      }
+      setItems((prev) =>
+        prev.map((row) => (row.id === item.id ? result.updatedItem : row)),
+      );
+      const snapshot = await programacaoApi.listReceptionSnapshot();
+      setReceptionSnapshot(snapshot);
+      if (result.alreadyHadOpenOs) {
+        toast.success(
+          `${item.veiculo} marcado como Na oficina e vinculado à OS aberta na Recepção!`,
+        );
+      } else {
+        toast.success(
+          `${item.veiculo} enviado para a Recepção com OS aberta!`,
+        );
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível dar entrada na Recepção.",
+      );
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -288,6 +479,15 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
     nextStatus: ProgramacaoStatus,
   ) {
     if (item.status === nextStatus) return;
+
+    const receptionLink = resolveReceptionLink(item, receptionSnapshot);
+
+    // Quando mudar para "Na oficina" e ainda não tiver OS aberta vinculada, sincroniza com a Recepção
+    if (nextStatus === "na_oficina" && !receptionLink?.osId) {
+      await handleCheckInToRecepcao(item);
+      return;
+    }
+
     setBusyId(item.id);
     const previous = item.status;
     setItems((prev) =>
@@ -296,13 +496,32 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
       ),
     );
     try {
-      const updated = await programacaoApi.setStatus(item.id, nextStatus);
-      setItems((prev) =>
-        prev.map((row) => (row.id === item.id ? updated : row)),
-      );
-      toast.success(
-        `${item.veiculo}: ${PROGRAMACAO_STATUS_LABEL[nextStatus]}`,
-      );
+      if (nextStatus === "concluido") {
+        const { updatedItem, closedOs } = await completeProgramacaoAndRecepcao(
+          item,
+          receptionLink,
+        );
+        setItems((prev) =>
+          prev.map((row) => (row.id === item.id ? updatedItem : row)),
+        );
+        if (closedOs) {
+          const snapshot = await programacaoApi.listReceptionSnapshot();
+          setReceptionSnapshot(snapshot);
+          toast.success(
+            `${item.veiculo}: concluído e saída registrada na Recepção!`,
+          );
+        } else {
+          toast.success(`${item.veiculo}: Concluído`);
+        }
+      } else {
+        const updated = await programacaoApi.setStatus(item.id, nextStatus);
+        setItems((prev) =>
+          prev.map((row) => (row.id === item.id ? updated : row)),
+        );
+        toast.success(
+          `${item.veiculo}: ${PROGRAMACAO_STATUS_LABEL[nextStatus]}`,
+        );
+      }
     } catch (error) {
       setItems((prev) =>
         prev.map((row) =>
@@ -333,7 +552,7 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
       setItems((prev) => prev.map((row) => (row.id === id ? updated : row)));
       const targetMonday = startOfWeekMonday(updated.data_prevista);
       if (targetMonday !== weekMonday) {
-        setWeekMonday(targetMonday);
+        goToWeek(targetMonday);
       }
       toast.success(
         `${updated.veiculo} remarcado para ${formatShortDayLabel(updated.data_prevista)}.`,
@@ -450,7 +669,7 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setWeekMonday(currentMonday)}
+              onClick={() => goToWeek(currentMonday)}
             >
               Voltar para esta semana
             </Button>
@@ -458,7 +677,7 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
             <Button
               type="button"
               variant={nextWeekActive.length > 0 ? "default" : "outline"}
-              onClick={() => setWeekMonday(nextMonday)}
+              onClick={() => goToWeek(nextMonday)}
             >
               Ver próxima semana
               <ArrowRight size={15} />
@@ -466,6 +685,60 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
           )}
         </div>
       </section>
+
+      {/* Faixa opcional: carros já abertos na Recepção ainda sem card na Programação */}
+      {!loading && unlinkedOpenReception.length > 0 && (
+        <section
+          className={styles.receptionSyncBanner}
+          aria-label="Veículos em aberto na Recepção"
+        >
+          <div className={styles.receptionSyncInfo}>
+            <span className={styles.receptionSyncIcon} aria-hidden="true">
+              <CarFront size={18} />
+            </span>
+            <div>
+              <span className={styles.receptionSyncKicker}>
+                Sincronização com a Recepção
+              </span>
+              <strong>
+                {unlinkedOpenReception.length}{" "}
+                {unlinkedOpenReception.length === 1
+                  ? "carro em atendimento na Recepção ainda sem card na semana"
+                  : "carros em atendimento na Recepção ainda sem card na semana"}
+              </strong>
+              <p>
+                {unlinkedOpenReception
+                  .slice(0, 3)
+                  .map(
+                    ({ vehicle }) =>
+                      `${vehicle?.modelo ?? "Veículo"} (${vehicle?.placa ?? ""})`,
+                  )
+                  .join(" · ")}
+                {unlinkedOpenReception.length > 3
+                  ? ` · +${unlinkedOpenReception.length - 3} outros`
+                  : ""}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={importingReception}
+            onClick={() => void handleImportOpenReception()}
+          >
+            <RefreshCw
+              size={14}
+              className={importingReception ? "animate-spin" : undefined}
+            />
+            {importingReception
+              ? "Sincronizando..."
+              : unlinkedOpenReception.length === 1
+                ? "Trazer para a semana"
+                : "Trazer todos para a semana"}
+          </Button>
+        </section>
+      )}
 
       {/* Barra de navegação semanal + CTA principal */}
       <section className={styles.toolbar} aria-label="Navegação de semanas">
@@ -501,7 +774,7 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
           <div className={styles.navSegmented} role="group" aria-label="Trocar semana">
             <button
               type="button"
-              onClick={() => setWeekMonday((prev) => addDays(prev, -7))}
+              onClick={() => goToWeek(addDays(weekMonday, -7))}
               title="Semana anterior"
             >
               <ChevronLeft size={16} />
@@ -510,14 +783,14 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
             <button
               type="button"
               data-active={isViewingCurrentWeek}
-              onClick={() => setWeekMonday(currentMonday)}
+              onClick={() => goToWeek(currentMonday)}
             >
               Esta semana
             </button>
             <button
               type="button"
               data-active={isViewingNextWeek}
-              onClick={() => setWeekMonday((prev) => addDays(prev, 7))}
+              onClick={() => goToWeek(addDays(weekMonday, 7))}
               title="Próxima semana"
             >
               <span>Próxima</span>
@@ -537,7 +810,7 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
               title="Ir para a semana desta data"
               onChange={(event) => {
                 if (isValidIsoDate(event.target.value)) {
-                  setWeekMonday(startOfWeekMonday(event.target.value));
+                  goToWeek(startOfWeekMonday(event.target.value));
                 }
               }}
             />
@@ -633,7 +906,7 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
                   size="sm"
                   variant="outline"
                   onClick={() =>
-                    setWeekMonday(startOfWeekMonday(match.data_prevista))
+                    goToWeek(startOfWeekMonday(match.data_prevista))
                   }
                 >
                   Ir para semana
@@ -695,7 +968,11 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
           ))}
         </div>
       ) : (
-        <div className={styles.weekGrid}>
+        <div
+          key={weekMonday}
+          className={styles.weekGrid}
+          data-direction={weekDirection}
+        >
           {weekDays.map((day) => {
             const dayItems = itemsByDay.get(day.iso) ?? [];
             const activeCount = dayItems.filter(
@@ -770,7 +1047,12 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
                         key={item.id}
                         item={item}
                         busy={busyId === item.id}
+                        receptionLink={resolveReceptionLink(
+                          item,
+                          receptionSnapshot,
+                        )}
                         onStatusChange={handleStatusChange}
+                        onCheckInReception={handleCheckInToRecepcao}
                         onEdit={openEditModal}
                         onReschedule={(row) => setReschedulingItem(row)}
                         onDelete={handleDelete}
@@ -823,7 +1105,9 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
                   key={item.id}
                   item={item}
                   busy={busyId === item.id}
+                  receptionLink={resolveReceptionLink(item, receptionSnapshot)}
                   onStatusChange={handleStatusChange}
+                  onCheckInReception={handleCheckInToRecepcao}
                   onEdit={openEditModal}
                   onReschedule={(row) => setReschedulingItem(row)}
                   onDelete={handleDelete}
@@ -853,6 +1137,44 @@ export function ProgramacaoPanel({ initialWeek }: { initialWeek?: string }) {
           item={reschedulingItem}
           onClose={() => setReschedulingItem(null)}
           onConfirm={handleReschedule}
+        />
+      )}
+
+      {/* Modal rápido de placa quando o carro chega sem placa cadastrada */}
+      {checkInItem && (
+        <CheckInModal
+          key={checkInItem.id}
+          item={checkInItem}
+          onClose={() => setCheckInItem(null)}
+          onConfirmReception={async ({ placa, km }) => {
+            const result = await checkInProgramacaoToRecepcao(checkInItem, {
+              placa,
+              km,
+            });
+            if (result.status !== "checked_in") {
+              throw new Error("Informe uma placa válida para continuar.");
+            }
+            setItems((prev) =>
+              prev.map((row) =>
+                row.id === checkInItem.id ? result.updatedItem : row,
+              ),
+            );
+            const snapshot = await programacaoApi.listReceptionSnapshot();
+            setReceptionSnapshot(snapshot);
+            toast.success(
+              `${checkInItem.veiculo} cadastrado e aberto na Recepção!`,
+            );
+          }}
+          onMarkOnlyInShop={async () => {
+            const updated = await programacaoApi.setStatus(
+              checkInItem.id,
+              "na_oficina",
+            );
+            setItems((prev) =>
+              prev.map((row) => (row.id === checkInItem.id ? updated : row)),
+            );
+            toast.success(`${checkInItem.veiculo}: Na oficina`);
+          }}
         />
       )}
     </div>

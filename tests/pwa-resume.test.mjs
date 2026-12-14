@@ -307,3 +307,42 @@ test("a stale initial session cannot undo sign-out; failed initialization releas
     isReady: true,
   });
 });
+
+test("stacked modals never leave body overflow locked when closed out of order", () => {
+  const document = { body: { style: { overflow: "" } } };
+  const modalLock = load("../src/lib/modal-lock.ts", {}, { document });
+
+  const unlockA = modalLock.lockBodyScroll();
+  assert.equal(document.body.style.overflow, "hidden");
+  const unlockB = modalLock.lockBodyScroll();
+  assert.equal(document.body.style.overflow, "hidden");
+
+  // Fecha o primeiro modal antes do segundo (comum em confirmações / trocas de rota)
+  unlockA();
+  unlockA(); // idempotente
+  assert.equal(document.body.style.overflow, "hidden");
+
+  unlockB();
+  assert.equal(document.body.style.overflow, "");
+
+  let showCalls = 0;
+  let closeCalls = 0;
+  const dialog = {
+    isConnected: true,
+    open: false,
+    showModal() {
+      showCalls++;
+      this.open = true;
+    },
+    close() {
+      closeCalls++;
+      this.open = false;
+    },
+  };
+  modalLock.safeShowModal(dialog);
+  modalLock.safeShowModal(dialog);
+  assert.equal(showCalls, 1);
+  modalLock.safeCloseDialog(dialog);
+  modalLock.safeCloseDialog(dialog);
+  assert.equal(closeCalls, 1);
+});

@@ -18,6 +18,8 @@ export interface ProgramacaoItem {
   telefone: string | null;
   servico: string;
   status: ProgramacaoStatus;
+  veiculo_id?: string | null;
+  os_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -32,6 +34,8 @@ export interface ProgramacaoInput {
   telefone?: string | null;
   servico: string;
   status?: ProgramacaoStatus;
+  veiculo_id?: string | null;
+  os_id?: string | null;
 }
 
 export const PROGRAMACAO_STATUS_ORDER: ProgramacaoStatus[] = [

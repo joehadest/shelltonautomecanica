@@ -56,6 +56,7 @@ interface ProgramacaoFormModalProps {
   onClose: () => void;
   initialDate: string;
   editingItem?: ProgramacaoItem | null;
+  presetVehicle?: KnownVehicle | null;
   onSave: (input: ProgramacaoInput, editingId?: string) => Promise<void>;
 }
 
@@ -393,6 +394,7 @@ export function ProgramacaoFormModal({
   onClose,
   initialDate,
   editingItem,
+  presetVehicle,
   onSave,
 }: ProgramacaoFormModalProps) {
   const { servicos: portfolioServicos } = useDB();
@@ -407,17 +409,22 @@ export function ProgramacaoFormModal({
     editingItem?.turno ?? "manha",
   );
   const [horario, setHorario] = useState(editingItem?.horario ?? "");
-  const [veiculo, setVeiculo] = useState(editingItem?.veiculo ?? "");
+  const [veiculo, setVeiculo] = useState(
+    editingItem?.veiculo ??
+      (presetVehicle ? formatKnownVehicleLabel(presetVehicle) : ""),
+  );
   const [vehicleSelection, setVehicleSelection] = useState<
     VehicleSelection | undefined
   >(undefined);
   const [vehicleFieldVersion, setVehicleFieldVersion] = useState(0);
-  const [placa, setPlaca] = useState(formatStoredPlaca(editingItem?.placa));
+  const [placa, setPlaca] = useState(
+    formatStoredPlaca(editingItem?.placa ?? presetVehicle?.placa),
+  );
   const [clienteNome, setClienteNome] = useState(
-    editingItem?.cliente_nome ?? "",
+    editingItem?.cliente_nome ?? presetVehicle?.cliente_nome ?? "",
   );
   const [telefone, setTelefone] = useState(
-    formatStoredPhone(editingItem?.telefone),
+    formatStoredPhone(editingItem?.telefone ?? presetVehicle?.telefone),
   );
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [servicoNotes, setServicoNotes] = useState(editingItem?.servico ?? "");
@@ -425,7 +432,9 @@ export function ProgramacaoFormModal({
     editingItem?.status ?? "agendado",
   );
   const [knownVehicles, setKnownVehicles] = useState<KnownVehicle[]>([]);
-  const [selectedKnownId, setSelectedKnownId] = useState<string | null>(null);
+  const [selectedKnownId, setSelectedKnownId] = useState<string | null>(
+    editingItem?.veiculo_id ?? presetVehicle?.id ?? null,
+  );
   const [saving, setSaving] = useState(false);
 
   const isEditing = Boolean(editingItem);
@@ -544,6 +553,10 @@ export function ProgramacaoFormModal({
           telefone: telefone.trim() || null,
           servico: finalServiceText,
           status,
+          veiculo_id: selectedKnownId,
+          ...(editingItem?.os_id !== undefined
+            ? { os_id: editingItem.os_id }
+            : {}),
         },
         editingItem?.id,
       );
@@ -570,12 +583,12 @@ export function ProgramacaoFormModal({
           ? "Atualize os dados do veículo, data ou serviço combinado."
           : "Selecione o veículo e os serviços sem precisar digitar tudo."
       }
-      footer={
+      footer={(close) => (
         <>
           <Button
             type="button"
             variant="outline"
-            onClick={onClose}
+            onClick={close}
             disabled={saving}
           >
             Cancelar
@@ -589,7 +602,7 @@ export function ProgramacaoFormModal({
                 : "Salvar na agenda"}
           </Button>
         </>
-      }
+      )}
     >
       <form
         id="programacao-form"

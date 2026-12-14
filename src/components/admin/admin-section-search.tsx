@@ -48,14 +48,13 @@ export function AdminSectionSearch() {
         <span>Ir para uma seção...</span>
         <kbd>Ctrl K</kbd>
       </button>
-      {open && (
-        <DocumentoModal
-          open
-          onClose={() => setOpen(false)}
-          eyebrow="Navegação rápida"
-          title="Aonde vamos?"
-          description="Encontre uma ferramenta do painel."
-        >
+      <DocumentoModal
+        open={open}
+        onClose={() => setOpen(false)}
+        eyebrow="Navegação rápida"
+        title="Aonde vamos?"
+        description="Encontre uma ferramenta do painel."
+      >
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -93,7 +92,6 @@ export function AdminSectionSearch() {
             </p>
           )}
         </DocumentoModal>
-      )}
     </>
   );
 }
