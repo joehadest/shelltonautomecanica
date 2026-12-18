@@ -1,8 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarCog, Save, Car, Clock, CalendarDays } from "lucide-react";
+import {
+  Save,
+  Car,
+  Clock,
+  CalendarDays,
+  RotateCcw,
+  CalendarClock,
+  Loader2,
+  AlertTriangle,
+} from "lucide-react";
 import {
   Card,
   CardContent,
@@ -14,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { useDB, agendaApi } from "@/lib/store";
+import { useDB, useDBLoading, agendaApi } from "@/lib/store";
 import { resolveAgenda } from "@/lib/agenda-defaults";
 import type { ConfiguracaoAgenda } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -57,16 +67,68 @@ function sameDraft(a: AgendaDraft, b: AgendaDraft) {
   );
 }
 
+function timeToMinutes(value: string): number {
+  const [h, m] = value.split(":").map((n) => Number.parseInt(n, 10));
+  if (Number.isNaN(h) || Number.isNaN(m)) return -1;
+  return h * 60 + m;
+}
+
+function validateAgenda(
+  draft: AgendaDraft,
+  entradasInput: string,
+  capacidadeInput: string,
+): string | null {
+  const entradas = Number.parseInt(entradasInput, 10);
+  const capacidade = Number.parseInt(capacidadeInput, 10);
+  if (Number.isNaN(entradas) || entradas < 1 || entradas > 10) {
+    return "Entradas por período deve ser um número entre 1 e 10.";
+  }
+  if (Number.isNaN(capacidade) || capacidade < 1 || capacidade > 20) {
+    return "Vagas no pátio deve ser um número entre 1 e 20.";
+  }
+  if (draft.dias_semana.length === 0) {
+    return "Selecione ao menos um dia de atendimento.";
+  }
+  const mIni = timeToMinutes(draft.manha_inicio);
+  const mFim = timeToMinutes(draft.manha_fim);
+  const tIni = timeToMinutes(draft.tarde_inicio);
+  const tFim = timeToMinutes(draft.tarde_fim);
+  if (mIni < 0 || mFim < 0 || tIni < 0 || tFim < 0) {
+    return "Informe horários válidos para os períodos da manhã e da tarde.";
+  }
+  if (mIni >= mFim) {
+    return "No turno da manhã, o horário de fim deve ser maior que o de início.";
+  }
+  if (tIni >= tFim) {
+    return "No turno da tarde, o horário de fim deve ser maior que o de início.";
+  }
+  if (mFim > tIni) {
+    return "O turno da tarde deve começar após o encerramento do turno da manhã.";
+  }
+  return null;
+}
+
 export function AgendaPanel() {
+  const router = useRouter();
   const { agendaConfig } = useDB();
+  const loading = useDBLoading();
   const resolved = resolveAgenda(agendaConfig);
   const [draft, setDraft] = useState<AgendaDraft>(() => toDraft(resolved));
+  const [entradasText, setEntradasText] = useState(() =>
+    String(resolved.entradas_por_periodo),
+  );
+  const [capacidadeText, setCapacidadeText] = useState(() =>
+    String(resolved.capacidade),
+  );
   const [syncedConfig, setSyncedConfig] = useState(agendaConfig);
   const [saving, setSaving] = useState(false);
 
   if (agendaConfig !== syncedConfig) {
     setSyncedConfig(agendaConfig);
-    setDraft(toDraft(resolved));
+    const next = toDraft(resolved);
+    setDraft(next);
+    setEntradasText(String(next.entradas_por_periodo));
+    setCapacidadeText(String(next.capacidade));
   }
 
   function update<K extends keyof AgendaDraft>(key: K, value: AgendaDraft[K]) {
@@ -83,21 +145,40 @@ export function AgendaPanel() {
     });
   }
 
+  function discard() {
+    const next = toDraft(resolved);
+    setDraft(next);
+    setEntradasText(String(next.entradas_por_periodo));
+    setCapacidadeText(String(next.capacidade));
+  }
+
   const current = toDraft(resolved);
-  const hasChanges = !sameDraft(draft, current);
+  const normalizedDraft: AgendaDraft = {
+    ...draft,
+    entradas_por_periodo: Number.parseInt(entradasText, 10) || 0,
+    capacidade: Number.parseInt(capacidadeText, 10) || 0,
+  };
+  const hasChanges = !sameDraft(normalizedDraft, current);
+  const validationError = validateAgenda(
+    normalizedDraft,
+    entradasText,
+    capacidadeText,
+  );
+
+  const selectedDaysLabel = WEEKDAYS.filter((d) =>
+    draft.dias_semana.includes(d.value),
+  )
+    .map((d) => d.label)
+    .join(", ");
 
   async function salvar() {
-    if (draft.capacidade < 1) {
-      toast.error("A capacidade precisa ser de pelo menos 1 veículo.");
-      return;
-    }
-    if (draft.dias_semana.length === 0) {
-      toast.error("Selecione ao menos um dia de atendimento.");
+    if (validationError) {
+      toast.error(validationError);
       return;
     }
     setSaving(true);
     try {
-      await agendaApi.update(draft);
+      await agendaApi.update(normalizedDraft);
       toast.success("Configuração da agenda salva!");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Erro ao salvar.";
@@ -107,51 +188,97 @@ export function AgendaPanel() {
     }
   }
 
+  if (loading) {
+    return (
+      <div
+        className="grid gap-6 lg:grid-cols-2"
+        role="status"
+        aria-label="Carregando configuração da agenda"
+      >
+        <div className="h-52 animate-pulse rounded-2xl border border-border bg-card" />
+        <div className="h-52 animate-pulse rounded-2xl border border-border bg-card" />
+        <div className="h-56 animate-pulse rounded-2xl border border-border bg-card lg:col-span-2" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <CalendarCog className="size-5 text-primary" />
-        <h2 className="text-lg font-semibold text-foreground">
-          Agenda e vagas
-        </h2>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Controle quantos veículos a oficina atende por horário, os dias e os
-        horários disponíveis para o cliente agendar.
-      </p>
+      {/* Live Overview Strip */}
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="grid flex-1 gap-4 sm:grid-cols-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Capacidade ativa
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {normalizedDraft.capacidade || "—"} vagas ·{" "}
+                {normalizedDraft.entradas_por_periodo || "—"} entrada
+                {normalizedDraft.entradas_por_periodo === 1 ? "" : "s"}/turno
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Dias abertos ({draft.semanas}{" "}
+                {draft.semanas === 1 ? "semana" : "semanas"})
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {selectedDaysLabel || "Nenhum dia selecionado"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Turnos de entrega
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {draft.manha_inicio}–{draft.manha_fim} · {draft.tarde_inicio}–
+                {draft.tarde_fim}
+              </p>
+            </div>
+          </div>
 
-      {/* Capacidade */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Car className="size-4 text-primary" />
-            Capacidade da oficina
-          </CardTitle>
-          <CardDescription>
-            Os dois limites que controlam quantos carros entram e ficam.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => router.push("/admin/dashboard?secao=agendamentos")}
+          >
+            <CalendarClock />
+            Ver agendamentos
+          </Button>
+        </div>
+      </Card>
+
+      {/* Balanced 2-column configuration layout */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Capacidade */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Car className="size-4 text-primary" />
+              Capacidade da oficina
+            </CardTitle>
+            <CardDescription>
+              Defina quantos veículos podem entrar por turno e permanecer no
+              pátio simultaneamente.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="entradas">Entradas por período</Label>
+              <Label htmlFor="entradas">Entradas por turno</Label>
               <Input
                 id="entradas"
                 type="number"
                 inputMode="numeric"
                 min={1}
                 max={10}
-                value={draft.entradas_por_periodo}
-                onChange={(e) =>
-                  update(
-                    "entradas_por_periodo",
-                    parseInt(e.target.value, 10) || 0
-                  )
-                }
+                value={entradasText}
+                onChange={(e) => setEntradasText(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">
-                Quantos carros novos podem entrar por manhã/tarde (o gargalo do
-                elevador). Normalmente 1.
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Novos carros por manhã ou tarde (limite do elevador). Normalmente
+                1.
               </p>
             </div>
             <div className="space-y-2">
@@ -162,137 +289,179 @@ export function AgendaPanel() {
                 inputMode="numeric"
                 min={1}
                 max={20}
-                value={draft.capacidade}
-                onChange={(e) =>
-                  update("capacidade", parseInt(e.target.value, 10) || 0)
-                }
+                value={capacidadeText}
+                onChange={(e) => setCapacidadeText(e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">
-                Carros que podem ficar ao mesmo tempo na oficina. A vaga só
-                libera quando o serviço é marcado como pronto na fila.
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Total de carros ao mesmo tempo na oficina. A vaga libera quando o
+                carro fica pronto.
               </p>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-      {/* Dias e semanas */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <CalendarDays className="size-4 text-primary" />
-            Dias de atendimento
-          </CardTitle>
-          <CardDescription>
-            Selecione os dias da semana abertos para agendamento.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {WEEKDAYS.map((d) => {
-              const active = draft.dias_semana.includes(d.value);
-              return (
-                <button
-                  key={d.value}
-                  type="button"
-                  onClick={() => toggleDia(d.value)}
-                  className={cn(
-                    "cursor-pointer rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-                    active
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground"
-                  )}
-                >
-                  {d.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="space-y-2 sm:max-w-xs">
-            <Label htmlFor="semanas">Semanas abertas para agendar</Label>
-            <Select
-              id="semanas"
-              value={String(draft.semanas)}
-              onChange={(e) => update("semanas", parseInt(e.target.value, 10))}
-            >
-              <option value="1">1 semana</option>
-              <option value="2">2 semanas</option>
-              <option value="3">3 semanas</option>
-              <option value="4">4 semanas</option>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              O cliente só vê horários dentro desse período.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Horários */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Clock className="size-4 text-primary" />
-            Períodos de atendimento
-          </CardTitle>
-          <CardDescription>
-            Horário dos turnos da manhã e da tarde. O cliente escolhe deixar o
-            carro pela manhã ou à tarde; o intervalo entre eles é a pausa.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div>
-            <p className="mb-2 text-sm font-medium text-foreground">Manhã</p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="manha_inicio">Início</Label>
-                <Input
-                  id="manha_inicio"
-                  type="time"
-                  value={draft.manha_inicio}
-                  onChange={(e) => update("manha_inicio", e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="manha_fim">Fim</Label>
-                <Input
-                  id="manha_fim"
-                  type="time"
-                  value={draft.manha_fim}
-                  onChange={(e) => update("manha_fim", e.target.value)}
-                />
+        {/* Dias e semanas */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CalendarDays className="size-4 text-primary" />
+              Dias e janela de agendamento
+            </CardTitle>
+            <CardDescription>
+              Escolha os dias abertos e com quantas semanas de antecedência o
+              cliente pode agendar.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="space-y-2">
+              <Label>Dias da semana</Label>
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-label="Dias de atendimento"
+              >
+                {WEEKDAYS.map((d) => {
+                  const active = draft.dias_semana.includes(d.value);
+                  return (
+                    <button
+                      key={d.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleDia(d.value)}
+                      className={cn(
+                        "min-h-10 min-w-[54px] cursor-pointer rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground",
+                      )}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          </div>
-          <div>
-            <p className="mb-2 text-sm font-medium text-foreground">Tarde</p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="tarde_inicio">Início</Label>
-                <Input
-                  id="tarde_inicio"
-                  type="time"
-                  value={draft.tarde_inicio}
-                  onChange={(e) => update("tarde_inicio", e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="tarde_fim">Fim</Label>
-                <Input
-                  id="tarde_fim"
-                  type="time"
-                  value={draft.tarde_fim}
-                  onChange={(e) => update("tarde_fim", e.target.value)}
-                />
+            <div className="space-y-2 sm:max-w-xs">
+              <Label htmlFor="semanas">Semanas abertas no site</Label>
+              <Select
+                id="semanas"
+                value={String(draft.semanas)}
+                onChange={(e) => update("semanas", parseInt(e.target.value, 10))}
+              >
+                <option value="1">1 semana à frente</option>
+                <option value="2">2 semanas à frente</option>
+                <option value="3">3 semanas à frente</option>
+                <option value="4">4 semanas à frente</option>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Horários */}
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock className="size-4 text-primary" />
+              Períodos de atendimento
+            </CardTitle>
+            <CardDescription>
+              Horários em que o cliente pode deixar o veículo pela manhã ou à
+              tarde. O intervalo entre os dois turnos funciona como pausa.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5 md:grid-cols-2">
+            <div className="space-y-3 rounded-xl border border-border bg-[var(--admin-soft)] p-4">
+              <p className="text-sm font-semibold text-foreground">
+                Turno da manhã
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="manha_inicio">Início</Label>
+                  <Input
+                    id="manha_inicio"
+                    type="time"
+                    value={draft.manha_inicio}
+                    onChange={(e) => update("manha_inicio", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="manha_fim">Fim</Label>
+                  <Input
+                    id="manha_fim"
+                    type="time"
+                    value={draft.manha_fim}
+                    onChange={(e) => update("manha_fim", e.target.value)}
+                  />
+                </div>
               </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
 
-      <Button onClick={salvar} disabled={saving || !hasChanges} size="lg">
-        <Save />
-        {saving ? "Salvando..." : "Salvar configuração"}
-      </Button>
+            <div className="space-y-3 rounded-xl border border-border bg-[var(--admin-soft)] p-4">
+              <p className="text-sm font-semibold text-foreground">
+                Turno da tarde
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="tarde_inicio">Início</Label>
+                  <Input
+                    id="tarde_inicio"
+                    type="time"
+                    value={draft.tarde_inicio}
+                    onChange={(e) => update("tarde_inicio", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="tarde_fim">Fim</Label>
+                  <Input
+                    id="tarde_fim"
+                    type="time"
+                    value={draft.tarde_fim}
+                    onChange={(e) => update("tarde_fim", e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {validationError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-xl border border-[var(--admin-danger-line)] bg-[var(--admin-danger-bg)] px-4 py-3 text-sm text-[var(--admin-danger-fg)]"
+        >
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          <span>{validationError}</span>
+        </div>
+      )}
+
+      {/* Clean Footer Action Bar */}
+      <Card className="flex flex-wrap items-center justify-between gap-4 p-4 sm:px-5">
+        <p className="text-sm text-muted-foreground">
+          {hasChanges
+            ? "Você tem alterações ainda não salvas."
+            : "Todas as configurações estão atualizadas."}
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={discard}
+            disabled={saving || !hasChanges}
+          >
+            <RotateCcw />
+            Descartar
+          </Button>
+          <Button
+            type="button"
+            onClick={() => void salvar()}
+            disabled={saving || !hasChanges || Boolean(validationError)}
+          >
+            {saving ? <Loader2 className="animate-spin" /> : <Save />}
+            {saving ? "Salvando..." : "Salvar configuração"}
+          </Button>
+        </div>
+      </Card>
     </div>
   );
 }

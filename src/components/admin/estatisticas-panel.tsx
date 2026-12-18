@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, Save } from "lucide-react";
+import { Loader2, RotateCcw, Save } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -13,7 +13,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useDB, getEstatisticasPorGrupo, estatisticasApi } from "@/lib/store";
+import {
+  useDB,
+  useDBLoading,
+  getEstatisticasPorGrupo,
+  estatisticasApi,
+} from "@/lib/store";
 import type { EstatisticaSite } from "@/lib/types";
 
 function StatForm({
@@ -26,7 +31,9 @@ function StatForm({
   items: EstatisticaSite[];
 }) {
   const [drafts, setDrafts] = useState(() =>
-    Object.fromEntries(items.map((e) => [e.id, { valor: e.valor, rotulo: e.rotulo }]))
+    Object.fromEntries(
+      items.map((e) => [e.id, { valor: e.valor, rotulo: e.rotulo }]),
+    ),
   );
   const [saving, setSaving] = useState(false);
 
@@ -37,18 +44,39 @@ function StatForm({
     }));
   }
 
+  function discard() {
+    setDrafts(
+      Object.fromEntries(
+        items.map((e) => [e.id, { valor: e.valor, rotulo: e.rotulo }]),
+      ),
+    );
+  }
+
   async function salvar() {
+    if (saving) return;
+    for (const item of items) {
+      const draft = drafts[item.id];
+      if (!draft?.valor.trim() || !draft?.rotulo.trim()) {
+        toast.error("Preencha número/valor e descrição em todos os itens.");
+        return;
+      }
+    }
     setSaving(true);
     try {
       for (const item of items) {
         const draft = drafts[item.id];
         if (draft.valor !== item.valor || draft.rotulo !== item.rotulo) {
-          await estatisticasApi.update(item.id, draft);
+          await estatisticasApi.update(item.id, {
+            valor: draft.valor.trim(),
+            rotulo: draft.rotulo.trim(),
+          });
         }
       }
       toast.success("Números atualizados no site!");
-    } catch {
-      toast.error("Erro ao salvar números.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Erro ao salvar números.",
+      );
     } finally {
       setSaving(false);
     }
@@ -59,6 +87,22 @@ function StatForm({
     return draft.valor !== item.valor || draft.rotulo !== item.rotulo;
   });
 
+  if (items.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground">
+            Nenhum indicador cadastrado neste grupo.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -66,35 +110,52 @@ function StatForm({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-2"
+        <div className="grid gap-4 md:grid-cols-2">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="grid gap-3 rounded-xl border border-border bg-[var(--admin-soft)] p-4 sm:grid-cols-2"
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor={`valor-${item.id}`}>Número / valor</Label>
+                <Input
+                  id={`valor-${item.id}`}
+                  value={drafts[item.id]?.valor ?? ""}
+                  onChange={(e) => update(item.id, "valor", e.target.value)}
+                  placeholder="Ex.: +15"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor={`rotulo-${item.id}`}>Descrição</Label>
+                <Input
+                  id={`rotulo-${item.id}`}
+                  value={drafts[item.id]?.rotulo ?? ""}
+                  onChange={(e) => update(item.id, "rotulo", e.target.value)}
+                  placeholder="Ex.: Anos de estrada"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={discard}
+            disabled={saving || !hasChanges}
           >
-            <div className="space-y-2">
-              <Label htmlFor={`valor-${item.id}`}>Número / valor</Label>
-              <Input
-                id={`valor-${item.id}`}
-                value={drafts[item.id]?.valor ?? ""}
-                onChange={(e) => update(item.id, "valor", e.target.value)}
-                placeholder="Ex.: +15"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor={`rotulo-${item.id}`}>Descrição</Label>
-              <Input
-                id={`rotulo-${item.id}`}
-                value={drafts[item.id]?.rotulo ?? ""}
-                onChange={(e) => update(item.id, "rotulo", e.target.value)}
-                placeholder="Ex.: Anos de estrada"
-              />
-            </div>
-          </div>
-        ))}
-        <Button onClick={salvar} disabled={saving || !hasChanges}>
-          <Save />
-          {saving ? "Salvando..." : "Salvar alterações"}
-        </Button>
+            <RotateCcw />
+            Descartar
+          </Button>
+          <Button
+            type="button"
+            onClick={() => void salvar()}
+            disabled={saving || !hasChanges}
+          >
+            {saving ? <Loader2 className="animate-spin" /> : <Save />}
+            {saving ? "Salvando..." : "Salvar alterações"}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
@@ -102,33 +163,41 @@ function StatForm({
 
 export function EstatisticasPanel() {
   const { estatisticas } = useDB();
+  const loading = useDBLoading();
   const hero = getEstatisticasPorGrupo(estatisticas, "hero");
   const sobre = getEstatisticasPorGrupo(estatisticas, "sobre");
 
+  if (loading) {
+    return (
+      <div
+        className="space-y-6"
+        role="status"
+        aria-label="Carregando números do site"
+      >
+        <div className="h-56 animate-pulse rounded-2xl border border-border bg-card" />
+        <div className="h-44 animate-pulse rounded-2xl border border-border bg-card" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <BarChart3 className="size-5 text-primary" />
-        <h2 className="text-lg font-semibold text-foreground">
-          Números do site
-        </h2>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Edite os destaques numéricos exibidos na página inicial. As alterações
-        aparecem no site em tempo real.
-      </p>
-
       <StatForm
-        key={"hero:" + hero.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")}
+        key={
+          "hero:" + hero.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")
+        }
         title="Topo da página (hero)"
-        description="Os 4 números abaixo do título principal."
+        description="Os 4 números exibidos abaixo do título principal na home."
         items={hero}
       />
 
       <StatForm
-        key={"sobre:" + sobre.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")}
+        key={
+          "sobre:" +
+          sobre.map((e) => `${e.id}-${e.valor}-${e.rotulo}`).join("|")
+        }
         title="Seção Quem somos"
-        description="Destaque no card lateral da seção sobre a oficina."
+        description="Destaque exibido no card lateral da seção sobre a oficina."
         items={sobre}
       />
     </div>

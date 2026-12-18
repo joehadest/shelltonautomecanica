@@ -6,6 +6,7 @@ export type MaskKind =
   | "cnpj"
   | "cpfCnpj"
   | "currency"
+  | "km"
   | "digits"
   | "time";
 
@@ -117,6 +118,39 @@ export function maskDigits(value: string, maxLen = 20): string {
   return onlyDigits(value).slice(0, maxLen);
 }
 
+/**
+ * Quilometragem BR: apenas inteiros com separador de milhar (ex.: 48.200).
+ * Remove pontos, vírgulas ou texto digitados/colados e evita erros de float ao salvar.
+ */
+export function maskKm(value: string): string {
+  const raw = onlyDigits(value).slice(0, 7);
+  if (!raw) return "";
+  const clean = raw.replace(/^0+(?=\d)/, "");
+  return clean.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+/** Converte quilometragem mascarada (ex.: "48.200") para número inteiro ou null. */
+export function kmToNumber(value: string): number | null {
+  const digits = onlyDigits(value);
+  if (!digits) return null;
+  const n = Number.parseInt(digits, 10);
+  return Number.isFinite(n) && n >= 0 && n <= 2147483647 ? n : null;
+}
+
+/** Converte quilometragem mascarada para string numérica pura (ex.: "48200") para envio ao banco. */
+export function kmToString(value: string): string {
+  const n = kmToNumber(value);
+  return n === null ? "" : String(n);
+}
+
+/** Formata number → string mascarada de km (ex.: 48200 → "48.200"). */
+export function numberToKmMask(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || value < 0) {
+    return "";
+  }
+  return maskKm(String(Math.round(value)));
+}
+
 /** Horário HH:MM */
 export function maskTime(value: string): string {
   const d = onlyDigits(value).slice(0, 4);
@@ -136,6 +170,8 @@ export function applyMask(kind: MaskKind, value: string): string {
       return maskCpfCnpj(value);
     case "currency":
       return maskCurrency(value);
+    case "km":
+      return maskKm(value);
     case "digits":
       return maskDigits(value);
     case "time":
@@ -152,6 +188,7 @@ export function maskInputMode(
     case "phone":
     case "cnpj":
     case "cpfCnpj":
+    case "km":
     case "digits":
     case "time":
       return "numeric";

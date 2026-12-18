@@ -22,6 +22,54 @@ runInNewContext(
 );
 const utils = context.exports;
 
+const servicosSource = readFileSync(
+  new URL("../src/lib/recepcao/servicos.ts", import.meta.url),
+  "utf8",
+);
+const servicosContext = { exports: {} };
+runInNewContext(
+  ts.transpileModule(servicosSource, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText,
+  servicosContext,
+);
+const servicos = servicosContext.exports;
+
+const masksSource = readFileSync(
+  new URL("../src/lib/masks.ts", import.meta.url),
+  "utf8",
+);
+const masksContext = { exports: {} };
+runInNewContext(
+  ts.transpileModule(masksSource, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText,
+  masksContext,
+);
+const masks = masksContext.exports;
+
+const trocasSource = readFileSync(
+  new URL("../src/lib/recepcao/trocas.ts", import.meta.url),
+  "utf8",
+);
+const trocasContext = { exports: {} };
+runInNewContext(
+  ts.transpileModule(trocasSource, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText,
+  trocasContext,
+);
+const trocas = trocasContext.exports;
+
 test("plate/VIN normalization and OCR candidates preserve both plate formats", () => {
   assert.equal(utils.normalizePlate("abc-1234"), "ABC1234");
   assert.equal(utils.normalizePlate(" abc-1d23 "), "ABC1D23");
@@ -118,6 +166,15 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
     );
     await db.exec(visitManagementMigration);
     await db.exec(visitManagementMigration);
+    const reminderManagementMigration = readFileSync(
+      new URL(
+        "../db/migrations/20261218_gerenciar_lembretes.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    await db.exec(reminderManagementMigration);
+    await db.exec(reminderManagementMigration);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
       "00000000-0000-4000-8000-000000000001",
     ]);
@@ -782,6 +839,103 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
     );
     assert.equal(managed.lembretes.length, 1);
     assert.equal(managed.lembretes[0].os_id, returned.id);
+
+    // Oil change & reminder management: edit, reopen, validation and delete
+    const managedReminder = managed.lembretes[0];
+    await assert.rejects(
+      rpc("oficina_atualizar_lembrete", [
+        {
+          id: managedReminder.id,
+          veiculo_id: replacement,
+          tipo: "Troca de óleo",
+          data_prevista: "2027-06-01",
+          km_previsto: "60000",
+        },
+      ]),
+      /Lembrete não encontrado/,
+    );
+    await assert.rejects(
+      rpc("oficina_atualizar_lembrete", [
+        {
+          id: managedReminder.id,
+          veiculo_id: car,
+          tipo: "   ",
+          data_prevista: "2027-06-01",
+          km_previsto: "60000",
+        },
+      ]),
+      /serviço/,
+    );
+    await assert.rejects(
+      rpc("oficina_atualizar_lembrete", [
+        {
+          id: managedReminder.id,
+          veiculo_id: car,
+          tipo: "Troca de óleo",
+          data_prevista: "",
+          km_previsto: "",
+        },
+      ]),
+      /data prevista ou o km/,
+    );
+    await rpc("oficina_atualizar_lembrete", [
+      {
+        id: managedReminder.id,
+        veiculo_id: car,
+        tipo: "Troca de óleo sintético",
+        data_prevista: "2027-06-15",
+        km_previsto: "58000",
+      },
+    ]);
+    const editedVehicle = await rpc("oficina_detalhe", [car]);
+    assert.equal(editedVehicle.lembretes[0].tipo, "Troca de óleo sintético");
+    assert.equal(editedVehicle.lembretes[0].data_prevista, "2027-06-15");
+    assert.equal(editedVehicle.lembretes[0].km_previsto, 58000);
+    // Mark contact after enabling consent, then reopen via update
+    await rpc("oficina_salvar_veiculo", [
+      {
+        id: car,
+        updated_at: editedVehicle.updated_at,
+        cliente_updated_at: editedVehicle.cliente.updated_at,
+        placa: editedVehicle.placa,
+        modelo: editedVehicle.modelo,
+        telefone: "11977774444",
+        nome: "Cliente óleo",
+        consentimento_whatsapp: true,
+      },
+    ]);
+    await rpc("oficina_marcar_contato", [managedReminder.id]);
+    assert.equal(
+      (await rpc("oficina_detalhe", [car])).lembretes[0].enviado,
+      true,
+    );
+    await rpc("oficina_atualizar_lembrete", [
+      {
+        id: managedReminder.id,
+        veiculo_id: car,
+        tipo: "Troca de óleo sintético",
+        data_prevista: "2027-12-15",
+        km_previsto: "68000",
+        enviado: false,
+      },
+    ]);
+    const reopened = (await rpc("oficina_detalhe", [car])).lembretes[0];
+    assert.equal(reopened.enviado, false);
+    assert.equal(reopened.enviado_em, null);
+    assert.equal(
+      await rpc("oficina_excluir_lembrete", [replacement, managedReminder.id]),
+      false,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_lembrete", [car, managedReminder.id]),
+      true,
+    );
+    assert.equal(
+      await rpc("oficina_excluir_lembrete", [car, managedReminder.id]),
+      false,
+    );
+    assert.equal((await rpc("oficina_detalhe", [car])).lembretes.length, 0);
+
     assert.ok(!(await list("retornos")).some((v) => v.id === car));
     assert.deepEqual(await list("todos", 10000), []);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
@@ -821,6 +975,21 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       ]),
       /não tem acesso/,
     );
+    await assert.rejects(
+      rpc("oficina_atualizar_lembrete", [
+        {
+          id: managedReminder.id,
+          veiculo_id: car,
+          tipo: "Troca de óleo",
+          data_prevista: "2027-01-01",
+        },
+      ]),
+      /não tem acesso/,
+    );
+    await assert.rejects(
+      rpc("oficina_excluir_lembrete", [car, managedReminder.id]),
+      /não tem acesso/,
+    );
     await db.query("select set_config('request.jwt.claim.sub','',false)");
     assert.equal(
       (await db.query("select * from oficina_veiculos")).rows.length,
@@ -857,6 +1026,21 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
       ]),
       /permission denied/,
     );
+    await assert.rejects(
+      rpc("oficina_atualizar_lembrete", [
+        {
+          id: managedReminder.id,
+          veiculo_id: car,
+          tipo: "Troca de óleo",
+          data_prevista: "2027-01-01",
+        },
+      ]),
+      /permission denied/,
+    );
+    await assert.rejects(
+      rpc("oficina_excluir_lembrete", [car, managedReminder.id]),
+      /permission denied/,
+    );
   } finally {
     await db.close();
   }
@@ -865,6 +1049,9 @@ test("Postgres transactions preserve identity, ownership, mileage and private ac
 test("oil interval clamps month ends and QR login redirects stay inside the admin", () => {
   assert.equal(utils.nextMaintenance("2026-08-31", 48200).date, "2027-02-28");
   assert.equal(utils.nextMaintenance("2026-08-31", 48200).km, "58200");
+  assert.equal(utils.nextMaintenance("2026-08-31", 0, 6, 5000).km, "5000");
+  assert.equal(utils.nextMaintenance("", 48200, 6, 10000).date, "");
+  assert.equal(utils.nextMaintenance("", 48200, 6, 10000).km, "58200");
   assert.equal(
     utils.safeAdminReturnPath("https://evil.test/admin/dashboard"),
     "/admin/dashboard",
@@ -873,4 +1060,155 @@ test("oil interval clamps month ends and QR login redirects stay inside the admi
     utils.safeAdminReturnPath("/admin/dashboard/recepcao?veiculo=abc"),
     "/admin/dashboard/recepcao?veiculo=abc",
   );
+});
+
+test("oil reminder statuses, primary selection and accent-insensitive preset search", () => {
+  const overdueByDate = utils.reminderSummary(
+    { data_prevista: "2026-12-10", km_previsto: 60000, enviado: false },
+    50000,
+    "2026-12-18",
+  );
+  assert.equal(overdueByDate.state, "vencido");
+  assert.equal(overdueByDate.dueByDate, true);
+  assert.equal(overdueByDate.dueByKm, false);
+
+  const overdueByKm = utils.reminderSummary(
+    { data_prevista: "2027-05-01", km_previsto: 50000, enviado: false },
+    51200,
+    "2026-12-18",
+  );
+  assert.equal(overdueByKm.state, "vencido");
+  assert.equal(overdueByKm.dueByKm, true);
+
+  const approachingByDate = utils.reminderSummary(
+    { data_prevista: "2027-01-05", km_previsto: 65000, enviado: false },
+    50000,
+    "2026-12-18",
+  );
+  assert.equal(approachingByDate.state, "proximo");
+
+  const approachingByKm = utils.reminderSummary(
+    { data_prevista: "2027-06-01", km_previsto: 50800, enviado: false },
+    50000,
+    "2026-12-18",
+  );
+  assert.equal(approachingByKm.state, "proximo");
+
+  const ok = utils.reminderSummary(
+    { data_prevista: "2027-06-01", km_previsto: 60000, enviado: false },
+    50000,
+    "2026-12-18",
+  );
+  assert.equal(ok.state, "em_dia");
+
+  const sent = utils.reminderSummary(
+    { data_prevista: "2020-01-01", km_previsto: 1000, enviado: true },
+    99999,
+    "2026-12-18",
+  );
+  assert.equal(sent.state, "concluido");
+
+  const picked = utils.pickPrimaryReminder(
+    [
+      {
+        id: "r1",
+        tipo: "Filtro de ar",
+        data_prevista: "2027-06-01",
+        km_previsto: 65000,
+        enviado: false,
+      },
+      {
+        id: "r2",
+        tipo: "Troca de óleo",
+        data_prevista: "2026-12-15",
+        km_previsto: 58000,
+        enviado: false,
+      },
+      {
+        id: "r3",
+        tipo: "Revisão",
+        data_prevista: "2026-11-01",
+        km_previsto: 40000,
+        enviado: true,
+      },
+    ],
+    50000,
+    "2026-12-18",
+  );
+  assert.equal(picked.id, "r2");
+
+  // Accent-insensitive & multi-term search
+  const oilMatches = servicos.filtrarServicos("oleo", "");
+  assert.ok(oilMatches.some((item) => item.id === "oleo-motor"));
+  const gearboxMatches = servicos.filtrarServicos("oleo cambio", "");
+  assert.ok(gearboxMatches.some((item) => item.id === "oleo-cambio"));
+  const revMatches = servicos.filtrarServicos("revisao", "");
+  assert.ok(revMatches.some((item) => item.id === "revisao"));
+
+  // Oil type labels produce natural WhatsApp reminder copy & auto intervals
+  const oilMsg = servicos.mensagemRetornoServico({
+    tipo: utils.formatOilReminderType("Sintético"),
+    nome: "Carlos Silva",
+    modelo: "Onix 1.0",
+  });
+  assert.ok(oilMsg.includes("Olá, Carlos!"));
+  assert.ok(oilMsg.includes("troca de óleo do seu Onix 1.0"));
+  assert.equal(utils.isOilServiceType("Troca de óleo · Mineral"), true);
+  assert.equal(utils.isOilServiceType("Correia dentada"), false);
+
+  // KM input mask formats with thousand dots and strips dots/commas cleanly on save
+  assert.equal(masks.maskKm("48200"), "48.200");
+  assert.equal(masks.maskKm("48.200"), "48.200");
+  assert.equal(masks.maskKm("48,200"), "48.200");
+  assert.equal(masks.maskKm("125000 km"), "125.000");
+  assert.equal(masks.maskKm("000450"), "450");
+  assert.equal(masks.maskKm("0"), "0");
+  assert.equal(masks.maskKm(""), "");
+  assert.equal(masks.kmToNumber("48.200"), 48200);
+  assert.equal(masks.kmToNumber("48,200"), 48200);
+  assert.equal(masks.kmToNumber(""), null);
+  assert.equal(masks.kmToString("48.200"), "48200");
+  assert.equal(masks.kmToString("0"), "0");
+  assert.equal(masks.numberToKmMask(148500), "148.500");
+  assert.equal(masks.numberToKmMask(null), "");
+
+  // Complete maintenance variations catalog (oil, belts, filters, brakes, fluids, battery, etc.)
+  assert.ok(trocas.TROCA_CATALOGO.length >= 17);
+  for (const tipo of trocas.TROCA_CATALOGO) {
+    assert.ok(tipo.variacoes.length >= 2, `${tipo.id} should have variations`);
+    const padrao = trocas.getVariacaoPadrao(tipo);
+    assert.ok(padrao.meses > 0 && padrao.km > 0);
+  }
+  const belt = trocas.detectarTrocaPorTexto("Troca da correia dentada 50.000 km");
+  assert.equal(belt.tipo.id, "correia-dentada");
+  const fuel = trocas.detectarTrocaPorTexto("Filtro de combustivel diesel");
+  assert.equal(fuel.tipo.id, "filtro-combustivel");
+  const air = trocas.detectarTrocaPorTexto("Filtro de ar estrada de terra");
+  assert.equal(air.tipo.id, "filtro-ar");
+  const plugs = trocas.detectarTrocaPorTexto("Velas de ignição · Iridium/Platina");
+  assert.equal(plugs.tipo.id, "velas");
+  assert.equal(plugs.variacao.id, "velas-iridium");
+  assert.equal(trocas.trocaPorPresetId("correia-dentada").tipo.id, "correia-dentada");
+  assert.equal(trocas.trocaPorPresetId("filtro-combustivel").tipo.id, "filtro-combustivel");
+  assert.equal(trocas.trocaPorPresetId("bateria").tipo.id, "bateria");
+
+  // WhatsApp messages adapt naturally for all replacement variation titles
+  const beltMsg = servicos.mensagemRetornoServico({
+    tipo: "Correia dentada · 60.000 km",
+    nome: "Ana",
+    modelo: "HB20",
+  });
+  assert.ok(beltMsg.includes("correia dentada do seu HB20"));
+  const fuelMsg = servicos.mensagemRetornoServico({
+    tipo: "Filtro de combustível · Flex",
+    nome: "Ana",
+    modelo: "HB20",
+  });
+  assert.ok(fuelMsg.includes("filtro de combustível do seu HB20"));
+  const batteryMsg = servicos.mensagemRetornoServico({
+    tipo: "Bateria · Start-Stop AGM",
+    nome: "Ana",
+    modelo: "Compass",
+  });
+  assert.ok(batteryMsg.includes("bateria do seu Compass"));
 });

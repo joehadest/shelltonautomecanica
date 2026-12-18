@@ -15,9 +15,10 @@ import {
   CalendarDays,
   Activity,
   Wrench,
+  Droplets,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { useDB, getFilaAtiva, getListaEspera } from "@/lib/store";
+import { useDB, useDBLoading, getFilaAtiva, getListaEspera } from "@/lib/store";
 import { resolveAgenda } from "@/lib/agenda-defaults";
 import { formatDateTime } from "@/lib/utils";
 import { FILA_STATUS_LABEL, AGENDAMENTO_STATUS_LABEL } from "@/lib/types";
@@ -25,6 +26,7 @@ import { FILA_STATUS_LABEL, AGENDAMENTO_STATUS_LABEL } from "@/lib/types";
 export function OverviewPanel() {
   const router = useRouter();
   const { agendamentos, fila, agendaConfig } = useDB();
+  const loading = useDBLoading();
   const pending = agendamentos.filter((a) => a.status === "pendente");
   const waiting = getListaEspera(agendamentos);
   const active = getFilaAtiva(fila);
@@ -100,11 +102,13 @@ export function OverviewPanel() {
   const max = Math.max(1, ...weekdays.map((day) => day.count));
   const totalWeek = weekdays.reduce((total, day) => total + day.count, 0);
   function go(section: string) {
-    router.push(
-      section === "recepcao"
-        ? "/admin/dashboard/recepcao"
-        : "/admin/dashboard?secao=" + section,
-    );
+    if (section === "recepcao") {
+      router.push("/admin/dashboard/recepcao");
+    } else if (section === "lembretes") {
+      router.push("/admin/dashboard/recepcao?aba=lembretes");
+    } else {
+      router.push("/admin/dashboard?secao=" + section);
+    }
   }
   return (
     <div className="workspace-overview">
@@ -202,7 +206,13 @@ export function OverviewPanel() {
               Ver todas <ArrowUpRight size={14} />
             </button>
           </header>
-          {recent.length ? (
+          {loading ? (
+            <div className="overview-recent" role="status" aria-label="Carregando solicitações">
+              {[0, 1, 2].map((idx) => (
+                <div key={idx} className="h-14 animate-pulse rounded-lg bg-[var(--admin-soft)]" />
+              ))}
+            </div>
+          ) : recent.length ? (
             <div className="overview-recent">
               {recent.map((item) => (
                 <div key={item.id}>
@@ -289,7 +299,13 @@ export function OverviewPanel() {
               Abrir fila <ArrowUpRight size={14} />
             </button>
           </header>
-          {active.length ? (
+          {loading ? (
+            <div className="overview-recent" role="status" aria-label="Carregando fila">
+              {[0, 1, 2].map((idx) => (
+                <div key={idx} className="h-14 animate-pulse rounded-lg bg-[var(--admin-soft)]" />
+              ))}
+            </div>
+          ) : active.length ? (
             <div className="overview-recent">
               {active.slice(0, 4).map((item, index) => (
                 <div key={item.id}>
@@ -337,6 +353,12 @@ export function OverviewPanel() {
               label: "Recepção de veículos",
               text: "Cadastro, histórico e ordens de serviço",
               section: "recepcao",
+            },
+            {
+              icon: Droplets,
+              label: "Trocas de óleo e lembretes",
+              text: "Prazos vencidos, próximos retornos e avisos",
+              section: "lembretes",
             },
             {
               icon: FileText,

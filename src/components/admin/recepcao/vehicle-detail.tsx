@@ -20,14 +20,19 @@ import {
   ChevronRight,
   Wrench,
   Trash2,
+  CheckCheck,
+  UserCheck,
+  Droplets,
 } from "lucide-react";
 import { useDB } from "@/lib/store";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { AdminActionMenu } from "@/components/admin/admin-action-menu";
+import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
 import { DocumentoModal } from "../documento-modal";
-import { VisitManagement } from "./visit-management";
+import { VisitManagementDialog } from "./visit-management";
+import { ReminderEditorModal } from "./reminder-editor-modal";
 import { receptionApi } from "@/lib/recepcao/client";
 import { downloadSticker } from "@/lib/recepcao/media";
 import {
@@ -36,6 +41,8 @@ import {
   workshopDay,
   kmLabel,
   normalizePlate,
+  pickPrimaryReminder,
+  reminderSummary,
   whatsappUrl,
 } from "@/lib/recepcao/utils";
 import { mensagemRetornoServico } from "@/lib/recepcao/servicos";
@@ -44,6 +51,7 @@ import {
   OS_STATUS,
   type Anexo,
   type ItemOS,
+  type Lembrete,
   type OsStatus,
   type VeiculoDetalhe,
   type Visita,
@@ -61,6 +69,8 @@ function VisitCard({
   const [busy, setBusy] = useState(false);
   const [serviceToDelete, setServiceToDelete] = useState<ItemOS | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [manageMode, setManageMode] = useState<"edit" | "delete" | null>(null);
+
   async function save(nextStatus: OsStatus = status) {
     setBusy(true);
     try {
@@ -79,6 +89,7 @@ function VisitCard({
       setBusy(false);
     }
   }
+
   async function deleteService() {
     if (!serviceToDelete?.id || busy) return;
     setBusy(true);
@@ -110,23 +121,47 @@ function VisitCard({
       setBusy(false);
     }
   }
+
   return (
     <article className={styles.visit}>
-      <div className={styles.sectionHeading}>
+      <div className={styles.visitHeaderRow}>
         <div>
           <p className={styles.eyebrow}>OS · {visit.id.slice(0, 8)}</p>
           <h3>Entrada · {displayDate(visit.data)}</h3>
-          {visit.saida_em && (
-            <p className={styles.hint}>Saída · {displayDate(visit.saida_em)}</p>
-          )}
+          <p className={styles.hint}>
+            {visit.saida_em ? `Saída · ${displayDate(visit.saida_em)} · ` : ""}
+            {visit.cliente?.nome || "Nome não informado"} · {kmLabel(visit.km)}
+          </p>
         </div>
-        <span className={styles.status} data-status={visit.status}>
-          {OS_STATUS[visit.status]}
-        </span>
+        <div className={styles.visitHeaderControls}>
+          <span className={styles.status} data-status={visit.status}>
+            {OS_STATUS[visit.status]}
+          </span>
+          <AdminActionMenu
+            label={`Gerenciar OS ${visit.id.slice(0, 8)}`}
+            variant="ghost"
+            disabled={busy}
+            items={[
+              {
+                id: "edit-visit",
+                label: "Editar entrada",
+                hint: "Data, km e observações",
+                icon: Pencil,
+                onSelect: () => setManageMode("edit"),
+              },
+              {
+                id: "delete-visit",
+                label: "Excluir entrada",
+                icon: Trash2,
+                destructive: true,
+                separatorBefore: true,
+                onSelect: () => setManageMode("delete"),
+              },
+            ]}
+          />
+        </div>
       </div>
-      <p className={styles.hint}>
-        {visit.cliente?.nome || "Nome não informado"} · {kmLabel(visit.km)}
-      </p>
+
       {visit.garantia_origem && (
         <p className={styles.alertText}>
           Retorno em garantia · {visit.garantia_origem.descricao} · OS original{" "}
@@ -138,35 +173,39 @@ function VisitCard({
           Diferença de quilometragem conferida neste atendimento.
         </p>
       )}
+
       {visit.itens.length > 0 ? (
         <ul className={styles.itemList}>
           {visit.itens.map((item, index) => (
             <li key={item.id ?? index}>
               <div>
-                <span className={styles.hint}>
+                <span className={styles.itemKindTag}>
                   {item.tipo === "peca" ? "Peça" : "Serviço"}
                 </span>
                 <strong>{item.descricao}</strong>
                 {item.garantia_dias > 0 && (
-                  <small>
-                    Garantia cadastrada de {item.garantia_dias} dias
-                  </small>
+                  <small>Garantia de {item.garantia_dias} dias</small>
                 )}
               </div>
               <div className={styles.itemActions}>
-                <span>{formatCurrency(item.valor)}</span>
+                <span className={styles.itemValue}>
+                  {formatCurrency(item.valor)}
+                </span>
                 {item.tipo === "servico" && item.id && (
                   <Button
+                    type="button"
                     variant="ghost"
-                    size="sm"
+                    size="icon"
                     disabled={busy}
+                    title="Excluir serviço"
                     aria-label={`Excluir serviço ${item.descricao}`}
+                    className={styles.deleteServiceBtn}
                     onClick={() => {
                       setDeleteError("");
                       setServiceToDelete(item);
                     }}
                   >
-                    <Trash2 /> Excluir
+                    <Trash2 />
                   </Button>
                 )}
               </div>
@@ -178,7 +217,9 @@ function VisitCard({
           Nenhum serviço ou peça registrado nesta visita.
         </p>
       )}
+
       {visit.observacoes && <p className={styles.notes}>{visit.observacoes}</p>}
+
       <div className={styles.total}>
         <span>Total da OS</span>
         <strong>
@@ -187,35 +228,53 @@ function VisitCard({
             : formatCurrency(visit.valor)}
         </strong>
       </div>
+
       {visit.status !== "entregue" && (
         <div className={styles.statusForm}>
-          <label className={styles.field}>
-            Atualizar atendimento
-            <Select
-              value={status}
-              onChange={(event) => setStatus(event.target.value as OsStatus)}
+          <div className={styles.statusSelectGroup}>
+            <label className={styles.field}>
+              Situação do atendimento
+              <Select
+                value={status}
+                onChange={(event) => setStatus(event.target.value as OsStatus)}
+              >
+                {Object.entries(OS_STATUS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || status === visit.status}
+              onClick={() => void save()}
             >
-              {Object.entries(OS_STATUS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
+              {busy ? <Loader2 className="animate-spin" /> : <ChevronRight />}
+              Salvar status
+            </Button>
+          </div>
           <Button
-            variant="outline"
-            disabled={busy || status === visit.status}
-            onClick={() => void save()}
+            type="button"
+            disabled={busy}
+            onClick={() => void save("entregue")}
           >
-            {busy ? <Loader2 className="animate-spin" /> : <ChevronRight />}{" "}
-            Atualizar
-          </Button>
-          <Button disabled={busy} onClick={() => void save("entregue")}>
+            <CheckCheck />
             Registrar saída
           </Button>
         </div>
       )}
-      <VisitManagement visit={visit} disabled={busy} onChanged={onChanged} />
+
+      {manageMode && (
+        <VisitManagementDialog
+          visit={visit}
+          deleting={manageMode === "delete"}
+          onClose={() => setManageMode(null)}
+          onChanged={onChanged}
+        />
+      )}
+
       {serviceToDelete && (
         <DocumentoModal
           open
@@ -264,109 +323,6 @@ function VisitCard({
   );
 }
 
-function ReminderEditor({
-  vehicle,
-  onClose,
-  onSaved,
-}: {
-  vehicle: VeiculoDetalhe;
-  onClose: () => void;
-  onSaved: () => Promise<void>;
-}) {
-  const [requestId] = useState(() => crypto.randomUUID());
-  const [type, setType] = useState("Troca de óleo");
-  const [date, setDate] = useState("");
-  const [km, setKm] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (!date && !km) return setError("Informe a data ou o km previsto.");
-    setBusy(true);
-    try {
-      await receptionApi.reminder({
-        id: requestId,
-        veiculo_id: vehicle.id,
-        tipo: type,
-        data_prevista: date,
-        km_previsto: km,
-      });
-      await onSaved();
-      onClose();
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Não foi possível salvar.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <DocumentoModal
-      eyebrow="Recepção da oficina"
-      open
-      onClose={() => {
-        if (!busy) onClose();
-      }}
-      title="Próxima troca / revisão"
-      description="Defina o prazo e a quilometragem conforme o veículo."
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="reminder-form" disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <BellPlus />} Salvar
-            lembrete
-          </Button>
-        </>
-      }
-    >
-      <form id="reminder-form" onSubmit={save}>
-        <fieldset disabled={busy} className={styles.form}>
-          <label className={styles.field}>
-            Serviço
-            <Input
-              required
-              maxLength={200}
-              value={type}
-              onChange={(event) => setType(event.target.value)}
-            />
-          </label>
-          <label className={styles.field}>
-            Data prevista
-            <Input
-              type="date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-            />
-          </label>
-          <label className={styles.field}>
-            Km previsto
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={2147483647}
-              value={km}
-              onChange={(event) => setKm(event.target.value)}
-            />
-          </label>
-          <p className={styles.hint}>
-            O lembrete vence na primeira condição atingida. A quilometragem é
-            conferida a cada visita.
-          </p>
-          {error && (
-            <p role="alert" className={styles.error}>
-              {error}
-            </p>
-          )}
-        </fieldset>
-      </form>
-    </DocumentoModal>
-  );
-}
-
 export function VehicleDetail({
   vehicle,
   onBack,
@@ -386,6 +342,7 @@ export function VehicleDetail({
   onChanged: () => Promise<void>;
   onDeleted: () => void;
 }) {
+  const { confirm, confirmationDialog } = useAdminConfirm();
   const { fila } = useDB();
   const legacyCount = fila.filter(
     (row) =>
@@ -396,15 +353,22 @@ export function VehicleDetail({
         (visit) => visit.origem_legado === "fila:" + row.id,
       ),
   ).length;
+
   const [section, setSection] = useState<"historico" | "anexos">("historico");
   const [modal, setModal] = useState<
     "qr" | "privacidade" | "lembrete" | "fotos" | "excluir-veiculo" | null
   >(confirmDeletion ? "excluir-veiculo" : null);
+  const [editingReminder, setEditingReminder] = useState<Lembrete | undefined>(
+    undefined,
+  );
+  const [stickerReminderId, setStickerReminderId] = useState<string>("");
   const [kind, setKind] = useState<Anexo["tipo"]>("documento");
   const [busy, setBusy] = useState(false);
+  const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
   const [vehicleDeleteError, setVehicleDeleteError] = useState("");
   const photoCamera = useRef<HTMLInputElement>(null);
   const photoGallery = useRef<HTMLInputElement>(null);
+
   const photos = vehicle.anexos.filter(
     (attachment) =>
       attachment.tipo === "entrada" && attachment.mime.startsWith("image/"),
@@ -413,6 +377,7 @@ export function VehicleDetail({
     url: string;
     attachment: Anexo;
   } | null>(null);
+
   const active = vehicle.visitas.find((visit) => visit.status !== "entregue");
   const lastServiceVisit = vehicle.visitas.find(
     (visit) =>
@@ -421,8 +386,30 @@ export function VehicleDetail({
   );
   const lastKm =
     vehicle.visitas.map((visit) => visit.km).find((km) => km !== null) ?? null;
-  const reminder = vehicle.lembretes.find((item) => !item.enviado);
+
   const today = workshopDay();
+  const pendingReminders = vehicle.lembretes.filter((item) => !item.enviado);
+  const defaultStickerReminder = pickPrimaryReminder(
+    vehicle.lembretes,
+    lastKm,
+    today,
+  );
+  const activeStickerReminder =
+    pendingReminders.find((item) => item.id === stickerReminderId) ??
+    defaultStickerReminder;
+
+  const sortedReminders = [...vehicle.lembretes].sort((a, b) => {
+    const rank = { vencido: 0, proximo: 1, em_dia: 2, concluido: 3 } as const;
+    const sumA = reminderSummary(a, lastKm, today);
+    const sumB = reminderSummary(b, lastKm, today);
+    if (rank[sumA.state] !== rank[sumB.state]) {
+      return rank[sumA.state] - rank[sumB.state];
+    }
+    return (a.data_prevista ?? "9999-12-31").localeCompare(
+      b.data_prevista ?? "9999-12-31",
+    );
+  });
+
   const warranties = vehicle.visitas.flatMap((visit) =>
     visit.concluida_em &&
     (visit.status === "pronto" || visit.status === "entregue")
@@ -443,6 +430,12 @@ export function VehicleDetail({
         })
       : [],
   );
+
+  function openQrModal(reminderId?: string) {
+    setStickerReminderId(reminderId ?? defaultStickerReminder?.id ?? "");
+    setModal("qr");
+  }
+
   async function upload(
     event: ChangeEvent<HTMLInputElement>,
     attachmentKind = kind,
@@ -499,6 +492,7 @@ export function VehicleDetail({
       setBusy(false);
     }
   }
+
   async function openAttachment(attachment: Anexo) {
     setBusy(true);
     try {
@@ -514,6 +508,7 @@ export function VehicleDetail({
       setBusy(false);
     }
   }
+
   async function anonymize() {
     if (!vehicle.cliente) return;
     setBusy(true);
@@ -534,6 +529,7 @@ export function VehicleDetail({
       setBusy(false);
     }
   }
+
   async function deleteVehicle() {
     if (busy) return;
     setBusy(true);
@@ -567,26 +563,124 @@ export function VehicleDetail({
       setBusy(false);
     }
   }
+
+  async function deleteReminder(item: Lembrete) {
+    if (reminderBusyId) return;
+    const ok = await confirm({
+      title: "Excluir lembrete?",
+      description: `O lembrete “${item.tipo}” será removido permanentemente deste veículo.`,
+      confirmLabel: "Excluir lembrete",
+    });
+    if (!ok) return;
+    setReminderBusyId(item.id);
+    try {
+      await receptionApi.deleteReminder(vehicle.id, item.id);
+      await onChanged();
+      toast.success("Lembrete excluído.");
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível excluir o lembrete.",
+      );
+    } finally {
+      setReminderBusyId(null);
+    }
+  }
+
   return (
     <div className={styles.form}>
+      {confirmationDialog}
+
       <button type="button" className={styles.back} onClick={onBack}>
         <ArrowLeft size={17} /> Voltar à recepção
       </button>
+
       <section className={styles.profile}>
-        <div className={styles.profileTop}>
-          <div className={styles.vehicleIcon}>
-            <CarFront size={28} />
+        <div className={styles.profileHeader}>
+          <div className={styles.profileTop}>
+            <div className={styles.vehicleIcon}>
+              <CarFront size={26} />
+            </div>
+            <div>
+              <p className={styles.plateBadge}>{vehicle.placa}</p>
+              <h2>{vehicle.modelo}</h2>
+              <p>
+                {[vehicle.marca, vehicle.ano, vehicle.cor]
+                  .filter(Boolean)
+                  .join(" · ") || "Dados complementares disponíveis no cadastro"}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className={styles.plateBadge}>{vehicle.placa}</p>
-            <h2>{vehicle.modelo}</h2>
-            <p>
-              {[vehicle.marca, vehicle.ano, vehicle.cor]
-                .filter(Boolean)
-                .join(" · ") || "Dados complementares disponíveis no cadastro"}
-            </p>
+
+          <div className={styles.profileActionBar}>
+            {!active ? (
+              <Button onClick={() => onVisit()}>
+                <Plus />
+                {vehicle.visitas.length ? "Nova entrada" : "Registrar entrada"}
+              </Button>
+            ) : (
+              <Button onClick={onService}>
+                <Wrench /> Adicionar serviços à OS
+              </Button>
+            )}
+            {!active && (
+              <Button variant="outline" onClick={onService}>
+                <Wrench /> Serviço realizado
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setModal("fotos")}>
+              <Camera /> Fotos ({photos.length})
+            </Button>
+            <AdminActionMenu
+              label="Mais ações do veículo"
+              triggerLabel="Mais"
+              variant="outline"
+              disabled={busy}
+              items={[
+                {
+                  id: "edit",
+                  label: "Editar cadastro / placa",
+                  hint: "Dados do carro e proprietário",
+                  icon: Pencil,
+                  onSelect: onEdit,
+                },
+                {
+                  id: "qr",
+                  label: "Adesivo QR de troca",
+                  hint: "Etiqueta de próxima revisão",
+                  icon: QrCode,
+                  onSelect: () => openQrModal(),
+                },
+                ...(vehicle.cliente
+                  ? [
+                      {
+                        id: "privacy",
+                        label: vehicle.cliente.anonimizado_em
+                          ? "Concluir remoção de anexos"
+                          : "Privacidade do cliente",
+                        hint: "Anonimização LGPD",
+                        icon: ShieldCheck,
+                        onSelect: () => setModal("privacidade"),
+                      },
+                    ]
+                  : []),
+                {
+                  id: "delete",
+                  label: "Excluir veículo",
+                  icon: Trash2,
+                  destructive: true,
+                  separatorBefore: true,
+                  onSelect: () => {
+                    setVehicleDeleteError("");
+                    setModal("excluir-veiculo");
+                  },
+                },
+              ]}
+            />
           </div>
         </div>
+
         <div className={styles.customer}>
           <UserRound size={18} />
           <div>
@@ -595,14 +689,20 @@ export function VehicleDetail({
             </strong>
             <p>{vehicle.cliente?.telefone || "Telefone não informado"}</p>
           </div>
-          <span className={styles.consent}>
+          <span
+            className={styles.consent}
+            data-authorized={
+              vehicle.cliente?.consentimento_whatsapp ? "true" : "false"
+            }
+          >
             {vehicle.cliente?.consentimento_whatsapp
-              ? "Contato autorizado"
-              : "Contato sem autorização"}
+              ? "WhatsApp autorizado"
+              : "WhatsApp sem autorização"}
           </span>
         </div>
+
         <div className={styles.profileFacts}>
-          <div>
+          <div className={styles.factTile}>
             <span>Última visita</span>
             <strong>
               {vehicle.visitas[0]
@@ -610,11 +710,11 @@ export function VehicleDetail({
                 : "Primeira visita"}
             </strong>
           </div>
-          <div>
+          <div className={styles.factTile}>
             <span>Quilometragem registrada</span>
             <strong>{kmLabel(lastKm)}</strong>
           </div>
-          <div>
+          <div className={styles.factTile}>
             <span>Histórico</span>
             <strong>
               {vehicle.visitas.length} atendimento
@@ -622,43 +722,10 @@ export function VehicleDetail({
             </strong>
           </div>
         </div>
-        <div className={styles.actions}>
-          {!active && (
-            <Button onClick={() => onVisit()}>
-              <Plus />{" "}
-              {vehicle.visitas.length
-                ? "Registrar nova entrada"
-                : "Registrar entrada"}
-            </Button>
-          )}
-          <Button variant="outline" onClick={onService}>
-            <Wrench />{" "}
-            {active ? "Adicionar serviços à OS" : "Registrar serviço realizado"}
-          </Button>
-          <Button variant="outline" onClick={onEdit}>
-            <Pencil /> Editar cadastro / placa
-          </Button>
-          <Button variant="outline" onClick={() => setModal("fotos")}>
-            <Camera /> Fotos do carro ({photos.length})
-          </Button>
-          <Button variant="outline" onClick={() => setModal("qr")}>
-            <QrCode /> Adesivo QR
-          </Button>
-          <Button
-            variant="outline"
-            className={styles.deleteVehicle}
-            disabled={busy}
-            onClick={() => {
-              setVehicleDeleteError("");
-              setModal("excluir-veiculo");
-            }}
-          >
-            <Trash2 /> Excluir veículo
-          </Button>
-        </div>
+
         {lastServiceVisit && (
           <div className={styles.serviceSummary}>
-            <Wrench size={20} aria-hidden="true" />
+            <Wrench size={19} aria-hidden="true" />
             <div>
               <p className={styles.eyebrow}>Último serviço realizado</p>
               <strong>
@@ -684,7 +751,7 @@ export function VehicleDetail({
 
       {active && (
         <section className={styles.form} aria-label="Atendimento em aberto">
-          <h3>Atendimento em aberto</h3>
+          <h3 className={styles.subHeading}>Atendimento em aberto</h3>
           <VisitCard
             key={active.id + active.status}
             visit={active}
@@ -692,18 +759,19 @@ export function VehicleDetail({
           />
         </section>
       )}
+
       {warranties.length > 0 && (
         <section className={styles.warranty}>
           <ShieldCheck size={22} />
-          <div>
-            <h3>Garantias cadastradas em vigor</h3>
+          <div className="flex-1 space-y-2">
+            <h3>Garantias em vigor</h3>
             {warranties.map(({ item, end, visit, delivered }) => (
               <div
                 className={styles.sectionHeading}
                 key={item.id ?? visit + item.descricao}
               >
                 <p>
-                  {item.descricao} · até {displayDate(end)}
+                  <strong>{item.descricao}</strong> · até {displayDate(end)}
                 </p>
                 {!active && delivered && item.id && (
                   <Button
@@ -711,7 +779,7 @@ export function VehicleDetail({
                     variant="outline"
                     onClick={() => onVisit(item.id)}
                   >
-                    Registrar retorno em garantia
+                    Retorno em garantia
                   </Button>
                 )}
               </div>
@@ -720,83 +788,180 @@ export function VehicleDetail({
         </section>
       )}
 
-      <section className={styles.panel}>
-        <div className={styles.sectionHeading}>
-          <h3>Próximas trocas e revisões</h3>
+      {/* Oil Change & Maintenance Reminders Panel */}
+      <section className={styles.panel} aria-label="Próximas trocas e revisões">
+        <div className={styles.panelTop}>
+          <div className={styles.reminderPanelTitle}>
+            <span className={styles.reminderPanelIcon}>
+              <Droplets size={18} aria-hidden="true" />
+            </span>
+            <div>
+              <h3>Próximas trocas e revisões</h3>
+              <p className={styles.hint}>
+                {pendingReminders.length > 0
+                  ? `${pendingReminders.length} ${pendingReminders.length === 1 ? "lembrete ativo" : "lembretes ativos"} · conferido por data e km`
+                  : "Acompanhe troca de óleo e manutenções preventivas."}
+              </p>
+            </div>
+          </div>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setModal("lembrete")}
+            onClick={() => {
+              setEditingReminder(undefined);
+              setModal("lembrete");
+            }}
           >
-            <BellPlus /> Adicionar
+            <BellPlus /> Programar troca
           </Button>
         </div>
-        {vehicle.lembretes.length === 0 && (
-          <p className={styles.hint}>
-            Cadastre um prazo ou km para acompanhar o próximo retorno.
-          </p>
+
+        {sortedReminders.length === 0 ? (
+          <div className={styles.emptyCompact}>
+            <p className={styles.hint}>
+              Nenhuma troca ou revisão programada para este veículo.
+            </p>
+          </div>
+        ) : (
+          <div className={styles.reminderList}>
+            {sortedReminders.map((item) => {
+              const summary = reminderSummary(item, lastKm, today);
+              const contact = whatsappUrl(
+                vehicle.cliente?.telefone ?? null,
+                vehicle.cliente?.consentimento_whatsapp ?? false,
+                mensagemRetornoServico({
+                  tipo: item.tipo,
+                  nome: vehicle.cliente?.nome,
+                  modelo: vehicle.modelo,
+                }),
+              );
+              const isItemBusy = busy || reminderBusyId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className={styles.reminderRow}
+                  data-state={summary.state}
+                >
+                  <div className={styles.reminderInfo}>
+                    <div className={styles.reminderTitleLine}>
+                      <strong>{item.tipo}</strong>
+                      <span
+                        className={styles.reminderBadge}
+                        data-state={summary.state}
+                      >
+                        {summary.label}
+                      </span>
+                    </div>
+                    <p className={styles.reminderTargets}>
+                      {item.data_prevista
+                        ? displayDate(item.data_prevista)
+                        : "Prazo por km"}
+                      {item.km_previsto !== null &&
+                        " · " + kmLabel(item.km_previsto)}
+                    </p>
+                    <small
+                      className={styles.oilDelta}
+                      data-state={summary.state}
+                    >
+                      {summary.detail}
+                    </small>
+                  </div>
+
+                  <div className={styles.reminderActions}>
+                    {!item.enviado && contact && (
+                      <>
+                        <a
+                          href={contact}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={styles.contact}
+                        >
+                          <MessageCircle size={16} aria-hidden="true" />
+                          WhatsApp
+                        </a>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isItemBusy}
+                          onClick={async () => {
+                            setReminderBusyId(item.id);
+                            try {
+                              await receptionApi.contact(item.id);
+                              await onChanged();
+                              toast.success("Contato registrado.");
+                            } catch (cause) {
+                              toast.error(
+                                cause instanceof Error
+                                  ? cause.message
+                                  : "Não foi possível registrar o contato.",
+                              );
+                            } finally {
+                              setReminderBusyId(null);
+                            }
+                          }}
+                        >
+                          {reminderBusyId === item.id ? (
+                            <Loader2 className="animate-spin" />
+                          ) : (
+                            <CheckCheck />
+                          )}
+                          Contato feito
+                        </Button>
+                      </>
+                    )}
+                    {!item.enviado && !contact && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isItemBusy}
+                        onClick={onEdit}
+                        title="Informe telefone e autorização de WhatsApp no cadastro"
+                      >
+                        <UserCheck /> Autorizar WhatsApp
+                      </Button>
+                    )}
+                    <AdminActionMenu
+                      label={`Opções do lembrete ${item.tipo}`}
+                      variant="ghost"
+                      disabled={isItemBusy}
+                      items={[
+                        {
+                          id: "edit-reminder",
+                          label: item.enviado
+                            ? "Editar ou reabrir"
+                            : "Editar prazo / km",
+                          icon: Pencil,
+                          onSelect: () => {
+                            setEditingReminder(item);
+                            setModal("lembrete");
+                          },
+                        },
+                        ...(!item.enviado
+                          ? [
+                              {
+                                id: "qr-reminder",
+                                label: "Gerar adesivo QR",
+                                icon: QrCode,
+                                onSelect: () => openQrModal(item.id),
+                              },
+                            ]
+                          : []),
+                        {
+                          id: "delete-reminder",
+                          label: "Excluir lembrete",
+                          icon: Trash2,
+                          destructive: true,
+                          separatorBefore: true,
+                          onSelect: () => void deleteReminder(item),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
-        {vehicle.lembretes.map((item) => {
-          const contact = whatsappUrl(
-            vehicle.cliente?.telefone ?? null,
-            vehicle.cliente?.consentimento_whatsapp ?? false,
-            mensagemRetornoServico({
-              tipo: item.tipo,
-              nome: vehicle.cliente?.nome,
-              modelo: vehicle.modelo,
-            }),
-          );
-          return (
-            <div key={item.id} className={styles.reminder}>
-              <div>
-                <strong>{item.tipo}</strong>
-                <p>
-                  {item.data_prevista
-                    ? displayDate(item.data_prevista)
-                    : "Prazo por km"}
-                  {item.km_previsto !== null &&
-                    " · " + kmLabel(item.km_previsto)}
-                </p>
-                {item.enviado && <small>Contato marcado como realizado</small>}
-              </div>
-              {!item.enviado && contact && (
-                <>
-                  <a
-                    href={contact}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.contact}
-                  >
-                    <MessageCircle size={17} /> Abrir WhatsApp
-                  </a>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        await receptionApi.contact(item.id);
-                        await onChanged();
-                        toast.success("Contato registrado.");
-                      } catch (cause) {
-                        toast.error(
-                          cause instanceof Error
-                            ? cause.message
-                            : "Não foi possível registrar o contato.",
-                        );
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                  >
-                    Marcar contato realizado
-                  </Button>
-                </>
-              )}
-            </div>
-          );
-        })}
       </section>
 
       <div
@@ -809,16 +974,17 @@ export function VehicleDetail({
           aria-pressed={section === "historico"}
           onClick={() => setSection("historico")}
         >
-          <History size={18} /> Histórico
+          <History size={17} /> Histórico ({vehicle.visitas.length})
         </button>
         <button
           type="button"
           aria-pressed={section === "anexos"}
           onClick={() => setSection("anexos")}
         >
-          <Paperclip size={18} /> Fotos e documentos ({vehicle.anexos.length})
+          <Paperclip size={17} /> Fotos e documentos ({vehicle.anexos.length})
         </button>
       </div>
+
       {section === "historico" && (
         <div className={styles.timeline}>
           {legacyCount > 0 && (
@@ -830,6 +996,7 @@ export function VehicleDetail({
               </p>
               <Button
                 variant="outline"
+                size="sm"
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
@@ -855,7 +1022,7 @@ export function VehicleDetail({
                   }
                 }}
               >
-                {busy ? <Loader2 className="animate-spin" /> : <History />}{" "}
+                {busy ? <Loader2 className="animate-spin" /> : <History />}
                 Importar histórico anterior
               </Button>
             </div>
@@ -863,7 +1030,7 @@ export function VehicleDetail({
           {vehicle.visitas.length ? (
             vehicle.visitas.length === 1 && active ? (
               <p className={styles.hint}>
-                Este é o primeiro atendimento do veículo.
+                Este é o primeiro atendimento do veículo (em aberto acima).
               </p>
             ) : (
               vehicle.visitas
@@ -891,13 +1058,16 @@ export function VehicleDetail({
           )}
         </div>
       )}
+
       {section === "anexos" && (
         <section className={styles.panel}>
-          <h3>Fotos do carro, documentos e chassi</h3>
-          <p className={styles.hint}>
-            Imagens e PDFs de até 10 MB. As fotos do carro ficam no cadastro e
-            também são vinculadas à OS quando há um atendimento aberto.
-          </p>
+          <div>
+            <h3>Fotos do carro, documentos e chassi</h3>
+            <p className={styles.hint}>
+              Imagens e PDFs de até 10 MB. As fotos do carro ficam no cadastro e
+              também são vinculadas à OS quando há um atendimento aberto.
+            </p>
+          </div>
           <div className={styles.uploadRow}>
             <label className={styles.field}>
               Tipo de anexo
@@ -939,42 +1109,34 @@ export function VehicleDetail({
               Processando anexo…
             </p>
           )}
-          <div className={styles.attachments}>
-            {vehicle.anexos.map((attachment) => (
-              <button
-                key={attachment.id}
-                type="button"
-                disabled={busy}
-                onClick={() => void openAttachment(attachment)}
-              >
-                <Paperclip size={18} />
-                <div>
-                  <strong>{attachment.nome}</strong>
-                  <small>
-                    {attachment.tipo === "entrada"
-                      ? "Foto do carro / entrada"
-                      : attachment.tipo === "chassi"
-                        ? "Chassi"
-                        : "Documento"}
-                  </small>
-                </div>
-                <ChevronRight size={17} />
-              </button>
-            ))}
-          </div>
+          {vehicle.anexos.length === 0 ? (
+            <p className={styles.hint}>Nenhum arquivo anexado ainda.</p>
+          ) : (
+            <div className={styles.attachments}>
+              {vehicle.anexos.map((attachment) => (
+                <button
+                  key={attachment.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void openAttachment(attachment)}
+                >
+                  <Paperclip size={18} />
+                  <div>
+                    <strong>{attachment.nome}</strong>
+                    <small>
+                      {attachment.tipo === "entrada"
+                        ? "Foto do carro / entrada"
+                        : attachment.tipo === "chassi"
+                          ? "Chassi"
+                          : "Documento"}
+                    </small>
+                  </div>
+                  <ChevronRight size={17} />
+                </button>
+              ))}
+            </div>
+          )}
         </section>
-      )}
-      {vehicle.cliente && (
-        <button
-          type="button"
-          className={styles.privacy}
-          onClick={() => setModal("privacidade")}
-        >
-          <ShieldCheck size={16} />{" "}
-          {vehicle.cliente.anonimizado_em
-            ? "Concluir remoção de anexos do cliente"
-            : "Privacidade do cliente"}
-        </button>
       )}
 
       {modal === "fotos" && (
@@ -1066,13 +1228,25 @@ export function VehicleDetail({
           </div>
         </DocumentoModal>
       )}
+
       {modal === "lembrete" && (
-        <ReminderEditor
+        <ReminderEditorModal
           vehicle={vehicle}
-          onClose={() => setModal(null)}
-          onSaved={onChanged}
+          lastKm={lastKm}
+          reminder={editingReminder}
+          onClose={() => {
+            setModal(null);
+            setEditingReminder(undefined);
+          }}
+          onSaved={async () => {
+            await onChanged();
+            toast.success(
+              editingReminder ? "Lembrete atualizado." : "Lembrete salvo.",
+            );
+          }}
         />
       )}
+
       {modal === "qr" && (
         <DocumentoModal
           eyebrow="Recepção da oficina"
@@ -1088,11 +1262,14 @@ export function VehicleDetail({
                 try {
                   await downloadSticker(
                     vehicle,
-                    reminder?.data_prevista
-                      ? displayDate(reminder.data_prevista)
+                    activeStickerReminder?.data_prevista
+                      ? displayDate(activeStickerReminder.data_prevista)
                       : "",
-                    reminder?.km_previsto?.toLocaleString("pt-BR") ?? "",
+                    activeStickerReminder?.km_previsto?.toLocaleString(
+                      "pt-BR",
+                    ) ?? "",
                   );
+                  toast.success("Adesivo PNG baixado.");
                 } catch (error) {
                   toast.error(
                     error instanceof Error
@@ -1109,21 +1286,45 @@ export function VehicleDetail({
             </Button>
           }
         >
-          <div className={styles.sticker}>
-            <strong>SHELLTON AUTO MECÂNICA</strong>
-            <span>{vehicle.placa}</span>
-            <p>{vehicle.modelo}</p>
-            <hr />
-            <p>Próxima troca / revisão</p>
-            <strong>
-              {reminder?.data_prevista
-                ? displayDate(reminder.data_prevista)
-                : "Data a definir"}
-            </strong>
-            <p>{kmLabel(reminder?.km_previsto ?? null)}</p>
+          <div className={styles.form}>
+            {pendingReminders.length > 1 && (
+              <label className={styles.field}>
+                Lembrete impresso no adesivo
+                <Select
+                  value={activeStickerReminder?.id ?? ""}
+                  onChange={(event) => setStickerReminderId(event.target.value)}
+                >
+                  {pendingReminders.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.tipo}
+                      {item.data_prevista
+                        ? ` · ${displayDate(item.data_prevista)}`
+                        : ""}
+                      {item.km_previsto !== null
+                        ? ` · ${kmLabel(item.km_previsto)}`
+                        : ""}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            <div className={styles.sticker}>
+              <strong>SHELLTON AUTO MECÂNICA</strong>
+              <span>{vehicle.placa}</span>
+              <p>{vehicle.modelo}</p>
+              <hr />
+              <p>{activeStickerReminder?.tipo || "Próxima troca / revisão"}</p>
+              <strong>
+                {activeStickerReminder?.data_prevista
+                  ? displayDate(activeStickerReminder.data_prevista)
+                  : "Data a definir"}
+              </strong>
+              <p>{kmLabel(activeStickerReminder?.km_previsto ?? null)}</p>
+            </div>
           </div>
         </DocumentoModal>
       )}
+
       {modal === "excluir-veiculo" && (
         <DocumentoModal
           eyebrow="Histórico do veículo"
@@ -1174,6 +1375,7 @@ export function VehicleDetail({
           </div>
         </DocumentoModal>
       )}
+
       {modal === "privacidade" && (
         <DocumentoModal
           eyebrow="Recepção da oficina"
@@ -1211,6 +1413,7 @@ export function VehicleDetail({
           </p>
         </DocumentoModal>
       )}
+
       {preview && (
         <DocumentoModal
           eyebrow="Recepção da oficina"

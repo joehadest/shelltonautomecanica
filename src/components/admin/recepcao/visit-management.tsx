@@ -5,7 +5,9 @@ import { Loader2, Pencil, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MaskedInput } from "@/components/ui/masked-input";
 import { Textarea } from "@/components/ui/textarea";
+import { kmToString, numberToKmMask } from "@/lib/masks";
 import { receptionApi, ReceptionSetupError } from "@/lib/recepcao/client";
 import type { Visita } from "@/lib/recepcao/types";
 import { displayDate, workshopDay } from "@/lib/recepcao/utils";
@@ -58,7 +60,7 @@ export function VisitManagement({
   );
 }
 
-function VisitManagementDialog({
+export function VisitManagementDialog({
   visit,
   deleting,
   onClose,
@@ -72,7 +74,7 @@ function VisitManagementDialog({
   const formId = useId();
   const [original] = useState(visit);
   const originalEntry = workshopDay(original.data);
-  const originalKm = original.km?.toString() ?? "";
+  const originalKm = numberToKmMask(original.km);
   const [entry, setEntry] = useState(originalEntry);
   const [exit, setExit] = useState(() =>
     original.saida_em ? workshopDay(original.saida_em) : "",
@@ -101,7 +103,7 @@ function VisitManagementDialog({
         await receptionApi.editVisit(original, {
           entrada: entry,
           saida: exit,
-          km,
+          km: kmToString(km),
           observacoes: notes,
           kmConfirmado: confirmKm,
         });
@@ -206,16 +208,12 @@ function VisitManagementDialog({
                 )}
                 <label className={styles.field}>
                   Quilometragem
-                  <Input
-                    type="number"
-                    inputMode="numeric"
+                  <MaskedInput
+                    mask="km"
                     value={km}
-                    min={0}
-                    max={2147483647}
-                    step={1}
-                    placeholder="Ex.: 48200"
-                    onChange={(event) => {
-                      setKm(event.target.value);
+                    placeholder="Ex.: 48.200"
+                    onValueChange={(value) => {
+                      setKm(value);
                       setConfirmKm(false);
                     }}
                   />

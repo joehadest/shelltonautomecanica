@@ -9,6 +9,8 @@ import {
   ArrowUpRight,
   Clock3,
   Loader2,
+  Droplets,
+  X,
 } from "lucide-react";
 import { useDB } from "@/lib/store";
 import { toast } from "sonner";
@@ -19,7 +21,9 @@ import {
   displayDate,
   kmLabel,
   normalizePlate,
+  reminderSummary,
   validPlate,
+  workshopDay,
 } from "@/lib/recepcao/utils";
 import { type ResultadoBusca, type VeiculoDetalhe } from "@/lib/recepcao/types";
 import {
@@ -27,16 +31,23 @@ import {
   type DirectoryAction,
   type DirectoryPosition,
 } from "./vehicle-directory";
+import { OilRemindersView } from "./oil-reminders-view";
 import { PhotoReader } from "./photo-reader";
 import { VehicleEditor } from "./vehicle-editor";
 import { VisitEditor } from "./visit-editor";
 import { VehicleDetail } from "./vehicle-detail";
 import styles from "./recepcao.module.css";
 
+export type ReceptionView = "veiculos" | "lembretes" | "busca";
+
 export function ReceptionPanel({
   initialVehicleId,
+  initialView = "veiculos",
+  openNewSignal = 0,
 }: {
   initialVehicleId?: string;
+  initialView?: ReceptionView;
+  openNewSignal?: number;
 }) {
   const router = useRouter();
   const { fila } = useDB();
@@ -57,17 +68,50 @@ export function ReceptionPanel({
   const [selected, setSelected] = useState<VeiculoDetalhe | null>(null);
   const [quickEdit, setQuickEdit] = useState<VeiculoDetalhe | null>(null);
   const [directoryVersion, setDirectoryVersion] = useState(0);
+  const [remindersVersion, setRemindersVersion] = useState(0);
+  const [urgentReminders, setUrgentReminders] = useState<number>(0);
   const [opening, setOpening] = useState(false);
   const [editor, setEditor] = useState<
     "new" | "edit" | "visit" | "service" | null
   >(null);
-  const [view, setView] = useState<"veiculos" | "busca">("veiculos");
+  const [view, setView] = useState<ReceptionView>(initialView);
   const sequence = useRef(0);
   const openingSequence = useRef(0);
+  const lastSignal = useRef(openNewSignal);
 
   useEffect(() => {
     void receptionApi.cleanupDeletedVehicleFiles().catch(() => {});
   }, []);
+
+  // Load initial urgent oil/maintenance reminders badge count quietly
+  useEffect(() => {
+    let active = true;
+    receptionApi
+      .panel()
+      .then((panel) => {
+        if (!active) return;
+        const today = workshopDay();
+        const urgent = panel.lembretes.filter((item) => {
+          const state = reminderSummary(item, item.ultimo_km, today).state;
+          return state === "vencido" || state === "proximo";
+        }).length;
+        setUrgentReminders(urgent);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [remindersVersion]);
+
+  useEffect(() => {
+    if (openNewSignal > lastSignal.current) {
+      lastSignal.current = openNewSignal;
+      setSelected(null);
+      setLegacySeed(undefined);
+      setEditor("new");
+    }
+  }, [openNewSignal]);
+
   useEffect(() => {
     if (!initialVehicleId) return;
     let mounted = true;
@@ -76,10 +120,10 @@ export function ReceptionPanel({
       .then((data) => {
         if (mounted) setSelected(data);
       })
-      .catch((error) => {
+      .catch((cause) => {
         if (mounted)
           toast.error(
-            error instanceof Error ? error.message : "Veículo não encontrado.",
+            cause instanceof Error ? cause.message : "Veículo não encontrado.",
           );
       });
     return () => {
@@ -95,10 +139,10 @@ export function ReceptionPanel({
       try {
         const data = await receptionApi.search(value, searchMode);
         if (request === sequence.current) setResults(data);
-      } catch (error) {
+      } catch (cause) {
         if (request === sequence.current)
           setError(
-            error instanceof Error ? error.message : "Não foi possível buscar.",
+            cause instanceof Error ? cause.message : "Não foi possível buscar.",
           );
       } finally {
         if (request === sequence.current) setSearching(false);
@@ -106,6 +150,7 @@ export function ReceptionPanel({
     },
     [],
   );
+
   useEffect(() => {
     if (view !== "busca" || selected || mode !== "placa" || !validPlate(term))
       return;
@@ -119,6 +164,22 @@ export function ReceptionPanel({
     setResults(null);
     setTerm(mode === "placa" ? normalizePlate(value).slice(0, 7) : value);
   }
+
+  function jumpToSearch(prefill: string) {
+    const cleanPlate = normalizePlate(prefill);
+    const looksLikePlate = validPlate(cleanPlate);
+    setView("busca");
+    setMode(looksLikePlate ? "placa" : "cliente");
+    setTerm(looksLikePlate ? cleanPlate : prefill);
+    setResults(null);
+    if (prefill.trim().length >= 3) {
+      void search(
+        looksLikePlate ? cleanPlate : prefill,
+        looksLikePlate ? "placa" : "cliente",
+      );
+    }
+  }
+
   async function openVehicle(id: string, action?: DirectoryAction) {
     const request = ++openingSequence.current;
     setOpening(true);
@@ -139,17 +200,19 @@ export function ReceptionPanel({
           else setEditor("visit");
         }
       }
-    } catch (error) {
+    } catch (cause) {
       toast.error(
-        error instanceof Error
-          ? error.message
+        cause instanceof Error
+          ? cause.message
           : "Não foi possível abrir o veículo.",
       );
     } finally {
       if (request === openingSequence.current) setOpening(false);
     }
   }
+
   async function refresh(id = selected?.id) {
+    setRemindersVersion((v) => v + 1);
     const vehicle = id ? await receptionApi.detail(id) : null;
     if (vehicle) {
       setSelected(vehicle);
@@ -167,18 +230,22 @@ export function ReceptionPanel({
       );
     }
   }
+
   async function savedVehicle(id: string, registerService = false) {
     await refresh(id);
     setWarrantyItem("");
     setEditor(registerService ? "visit" : null);
     toast.success("Cadastro salvo.");
   }
+
   async function savedQuickEdit() {
     setEditor(null);
     setQuickEdit(null);
     setDirectoryVersion((version) => version + 1);
+    setRemindersVersion((version) => version + 1);
     toast.success("Cadastro salvo.");
   }
+
   async function savedVisit() {
     await refresh();
     setEditor(null);
@@ -188,13 +255,17 @@ export function ReceptionPanel({
         : "Visita registrada no histórico.",
     );
   }
+
   function backToSearch() {
     setConfirmDeletion(false);
     setEditor(null);
     setSelected(null);
+    setDirectoryVersion((version) => version + 1);
+    setRemindersVersion((version) => version + 1);
     if (initialVehicleId)
       router.replace("/admin/dashboard/recepcao", { scroll: false });
   }
+
   function vehicleDeleted(id: string) {
     openingSequence.current++;
     sequence.current++;
@@ -205,12 +276,14 @@ export function ReceptionPanel({
     );
     backToSearch();
   }
+
   const legacy =
     mode === "placa" && validPlate(term)
       ? fila
           .filter((item) => normalizePlate(item.placa) === normalizePlate(term))
           .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
       : undefined;
+
   return (
     <div className={styles.root}>
       {selected ? (
@@ -240,14 +313,27 @@ export function ReceptionPanel({
                 aria-pressed={view === "veiculos"}
                 onClick={() => setView("veiculos")}
               >
+                <CarFront size={16} aria-hidden="true" />
                 Veículos
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === "lembretes"}
+                onClick={() => setView("lembretes")}
+              >
+                <Droplets size={16} aria-hidden="true" />
+                Trocas e lembretes
+                {urgentReminders > 0 && (
+                  <span className={styles.urgentBadge}>{urgentReminders}</span>
+                )}
               </button>
               <button
                 type="button"
                 aria-pressed={view === "busca"}
                 onClick={() => setView("busca")}
               >
-                Buscar cadastro
+                <Search size={16} aria-hidden="true" />
+                Buscar / QR
               </button>
             </div>
             <Button
@@ -259,6 +345,7 @@ export function ReceptionPanel({
               <Plus /> Novo veículo
             </Button>
           </div>
+
           {view === "veiculos" && (
             <VehicleDirectory
               key={`${position.filter}-${position.page}-${directoryVersion}`}
@@ -266,8 +353,24 @@ export function ReceptionPanel({
               navigate={setPosition}
               open={openVehicle}
               busy={opening}
+              onGoSearch={jumpToSearch}
+              onNewVehicle={() => {
+                setLegacySeed(undefined);
+                setEditor("new");
+              }}
             />
           )}
+
+          {view === "lembretes" && (
+            <OilRemindersView
+              key={remindersVersion}
+              onOpenVehicle={(id) => void openVehicle(id)}
+              onEditVehicle={(id) => void openVehicle(id, "edit")}
+              busyOpening={opening}
+              onStatsChange={setUrgentReminders}
+            />
+          )}
+
           {view === "busca" && (
             <>
               <section className={styles.searchPanel}>
@@ -277,10 +380,9 @@ export function ReceptionPanel({
                   </div>
                   <div>
                     <p className={styles.eyebrow}>Recepção rápida</p>
-                    <h2>Buscar cadastro</h2>
+                    <h2>Buscar cadastro ou escanear QR</h2>
                     <p>
-                      Encontre um veículo pela placa, pelo nome do cliente ou
-                      pelo telefone.
+                      Encontre um veículo pela placa, nome, telefone ou pela câmera.
                     </p>
                   </div>
                 </div>
@@ -335,6 +437,17 @@ export function ReceptionPanel({
                       mode === "placa" ? "ABC1D23" : "Nome ou telefone com DDD"
                     }
                   />
+                  {term && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Limpar busca"
+                      onClick={() => changeTerm("")}
+                    >
+                      <X />
+                    </Button>
+                  )}
                   <Button
                     type="submit"
                     aria-label="Buscar veículo"
@@ -456,7 +569,7 @@ export function ReceptionPanel({
                                 {vehicle.cor && " · " + vehicle.cor}
                               </h3>
                             </div>
-                            <CarFront size={26} className="text-primary" />
+                            <CarFront size={24} className="text-primary" />
                           </div>
                           <p>
                             {vehicle.cliente?.nome || "Nome não informado"}
@@ -483,7 +596,7 @@ export function ReceptionPanel({
                             disabled={opening}
                             onClick={() => void openVehicle(vehicle.id)}
                           >
-                            É este veículo <ArrowUpRight />
+                            Abrir veículo <ArrowUpRight />
                           </Button>
                         </article>
                       ))}
@@ -495,6 +608,7 @@ export function ReceptionPanel({
           )}
         </>
       )}
+
       {editor === "new" && (
         <VehicleEditor
           seed={legacySeed}

@@ -38,22 +38,28 @@
 }
 .directory {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
 }
 .directoryRow {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
   border: 1px solid var(--reception-line);
   border-radius: 16px;
+  background: var(--card);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+.directoryRow:hover {
+  border-color: var(--admin-border-hover);
+  box-shadow: 0 4px 14px #1d252908;
 }
 .cardTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 .cardIdentity {
   display: flex;
@@ -62,27 +68,65 @@
   gap: 8px;
   min-width: 0;
 }
-.cardIconActions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 2px;
+.cardMain {
+  display: grid;
+  gap: 4px;
 }
-.cardIconActions button {
-  width: 40px;
-  height: 40px;
+.cardMeta {
+  display: grid;
+  gap: 6px;
+}
+.cardBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.warrantyPill,
+.warrantyReturnPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.warrantyPill {
+  color: var(--admin-success-fg);
+  background: var(--admin-success-bg);
+  border: 1px solid var(--admin-success-line);
+}
+.warrantyReturnPill {
+  color: var(--admin-warning-fg);
+  background: var(--admin-warning-bg);
+  border: 1px solid var(--admin-warning-line);
 }
 .directoryRow h3 {
-  margin-top: 2px;
   font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--foreground);
 }
 .cardClient {
-  font-size: 14px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--reception-muted);
+}
+.cardClient svg {
+  flex-shrink: 0;
 }
 .cardServices {
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--reception-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .directoryRow .plateBadge {
   margin-bottom: 0;
@@ -90,8 +134,10 @@
 .directoryActions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 8px;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--admin-border-soft);
 }
 .directoryActions > :only-child {
   grid-column: 1 / -1;
@@ -1506,4 +1552,835 @@ iframe.preview {
 }
 .result {
   box-shadow: 0 1px 3px #27331b04;
+}
+
+/* =====================================================================
+   Refactored Reception, Vehicle Detail & Oil Change / Reminders Styles
+   ===================================================================== */
+.urgentBadge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--primary) !important;
+  color: #ffffff !important;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.panelTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.panelTop h2,
+.panelTop h3 {
+  line-height: 1.25;
+}
+.panelTop .hint {
+  margin-top: 4px;
+}
+
+.filterToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inlineSearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 240px;
+  max-width: 340px;
+}
+.inlineSearch > svg {
+  position: absolute;
+  left: 12px;
+  color: var(--admin-muted);
+  pointer-events: none;
+}
+.inlineSearch input {
+  padding-inline: 36px 34px;
+  min-height: 42px;
+}
+.inlineSearch input::-webkit-search-cancel-button {
+  display: none;
+}
+.inlineSearch > button {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--admin-muted);
+  cursor: pointer;
+}
+.inlineSearch > button:hover {
+  color: var(--foreground);
+  background: var(--admin-soft);
+}
+
+.errorBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border: 1px solid var(--admin-danger-line);
+  border-radius: 12px;
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-fg);
+  font-size: 13px;
+}
+
+.skeletonGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
+}
+.skeletonCard {
+  height: 190px;
+  border-radius: 16px;
+  border: 1px solid var(--reception-line);
+  background: linear-gradient(
+    90deg,
+    var(--admin-soft) 25%,
+    var(--secondary) 50%,
+    var(--admin-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: recepcao-shimmer 1.3s ease-in-out infinite;
+}
+@keyframes recepcao-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.emptyCompact {
+  padding: 20px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--admin-border-soft);
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+
+/* Vehicle Detail Profile Header & Facts */
+.profileHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.profileActionBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.consent[data-authorized="true"] {
+  color: var(--admin-success-fg);
+  border-color: var(--admin-success-line);
+  background: var(--admin-success-bg);
+}
+.factTile {
+  padding: 14px 16px;
+  border: 1px solid var(--admin-border-soft);
+  border-radius: 12px;
+  background: var(--admin-soft);
+}
+.factTile span {
+  margin-bottom: 6px;
+}
+.subHeading {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--foreground);
+}
+
+/* VisitCard Clean Header & Actions */
+.visitHeaderRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.visitHeaderControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.itemKindTag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--admin-muted);
+}
+.itemActions {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.itemValue {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.deleteServiceBtn {
+  width: 36px;
+  height: 36px;
+  min-height: 36px !important;
+  color: var(--admin-muted) !important;
+}
+.deleteServiceBtn:hover:not(:disabled) {
+  color: var(--admin-danger-fg) !important;
+  background: var(--admin-danger-bg) !important;
+}
+.statusForm {
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--admin-border-soft);
+}
+.statusSelectGroup {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex: 1 1 280px;
+  flex-wrap: wrap;
+}
+.statusSelectGroup > label {
+  flex: 1 1 180px;
+}
+
+/* Service Presets Collapsible Header & Chips */
+.presetTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.quickPresetRow,
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.chip:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--admin-danger-line);
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-fg);
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Oil Change & Reminder Section & Modal */
+.oilSection {
+  display: grid;
+  gap: 20px;
+}
+.oilSummaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.oilStatCard {
+  display: grid;
+  gap: 8px;
+  padding: 18px 20px;
+  border: 1px solid var(--reception-line);
+  border-radius: 14px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+.oilStatCard:hover {
+  border-color: var(--admin-border-hover);
+}
+.oilStatCard[aria-pressed="true"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px #d9273b1a;
+}
+.oilStatCard > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--admin-muted);
+}
+.oilStatCard > strong {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+.oilStatCard[data-tone="danger"] > strong {
+  color: var(--admin-danger-fg);
+}
+.oilStatCard[data-tone="warning"] > strong {
+  color: var(--admin-warning-fg);
+}
+.oilStatCard > small {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+
+.oilGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+.oilCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--reception-line);
+  border-radius: 16px;
+  background: var(--card);
+}
+.oilCard[data-state="vencido"] {
+  border-color: var(--admin-danger-line);
+}
+.oilCard[data-state="proximo"] {
+  border-color: var(--admin-warning-line);
+}
+.oilCardBody {
+  display: grid;
+  gap: 12px;
+}
+.oilVehicleLink {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  cursor: pointer;
+}
+.oilVehicleLink strong {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--foreground);
+}
+.oilVehicleLink span {
+  font-size: 13px;
+  color: var(--reception-muted);
+}
+.oilVehicleLink:hover strong {
+  color: var(--primary);
+}
+.oilMeta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--admin-soft);
+}
+.oilMeta dt {
+  font-size: 11px;
+  color: var(--admin-muted);
+  margin-bottom: 2px;
+}
+.oilMeta dd {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.oilDelta {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--reception-muted);
+}
+.oilDelta[data-state="vencido"] {
+  color: var(--admin-danger-fg);
+}
+.oilDelta[data-state="proximo"] {
+  color: var(--admin-warning-fg);
+}
+.oilDelta[data-state="em_dia"] {
+  color: var(--admin-success-fg);
+}
+.oilCardFooter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--admin-border-soft);
+}
+.oilCardFooter .contact {
+  min-height: 40px;
+  padding: 8px 13px;
+}
+.oilNoConsent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+
+.reminderBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.3;
+  border: 1px solid var(--border);
+  color: var(--admin-muted);
+  background: var(--admin-soft);
+}
+.reminderBadge[data-state="vencido"] {
+  color: var(--admin-danger-fg);
+  border-color: var(--admin-danger-line);
+  background: var(--admin-danger-bg);
+}
+.reminderBadge[data-state="proximo"] {
+  color: var(--admin-warning-fg);
+  border-color: var(--admin-warning-line);
+  background: var(--admin-warning-bg);
+}
+.reminderBadge[data-state="em_dia"] {
+  color: var(--admin-success-fg);
+  border-color: var(--admin-success-line);
+  background: var(--admin-success-bg);
+}
+.reminderBadge[data-state="concluido"] {
+  color: var(--admin-muted);
+  border-color: var(--border);
+  background: var(--secondary);
+}
+
+.reminderPanelTitle {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.reminderPanelIcon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  color: var(--primary);
+  background: var(--admin-danger-bg);
+  border: 1px solid var(--admin-danger-line);
+}
+.reminderList {
+  display: grid;
+  gap: 12px;
+}
+.reminderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--admin-soft);
+}
+.reminderRow[data-state="vencido"] {
+  border-color: var(--admin-danger-line);
+  background: var(--card);
+}
+.reminderRow[data-state="proximo"] {
+  border-color: var(--admin-warning-line);
+  background: var(--card);
+}
+.reminderInfo {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+}
+.reminderTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.reminderTitleLine strong {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--foreground);
+}
+.reminderTargets {
+  font-size: 13px;
+  color: var(--foreground);
+}
+.reminderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.reminderActions .contact {
+  min-height: 40px;
+  padding: 8px 13px;
+}
+
+.reminderContext {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--admin-soft);
+}
+.reminderContext > svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.reminderContext strong {
+  display: block;
+  font-size: 12px;
+  color: var(--admin-muted);
+  font-weight: 600;
+}
+.reminderContext p {
+  font-size: 13px;
+  color: var(--foreground);
+  margin-top: 2px;
+}
+.reminderContext p span {
+  font-weight: 650;
+}
+.reminderToggleLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.reminderToggleLabel svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.calculatorBox {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--admin-soft);
+}
+.calculatorHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--foreground);
+}
+.calculatorHeader svg {
+  color: var(--primary);
+}
+.intervalGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.intervalOption {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.intervalOption strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.intervalOption small {
+  font-size: 11px;
+  color: var(--admin-muted);
+}
+.intervalOption:hover {
+  border-color: var(--primary);
+}
+.intervalOption[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--admin-danger-bg);
+}
+.intervalOption[aria-pressed="true"] strong,
+.intervalOption[aria-pressed="true"] small {
+  color: var(--admin-danger-fg);
+}
+.reminderPreview {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-info-line);
+  border-radius: 10px;
+  background: var(--admin-info-bg);
+  color: var(--admin-info-fg);
+  font-size: 13px;
+}
+.reminderPreview small {
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.fieldTitleWithIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--foreground) !important;
+}
+.fieldTitleWithIcon svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.autoResultCard {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--admin-success-line);
+  border-radius: 12px;
+  background: var(--admin-success-bg);
+  color: var(--admin-success-fg);
+}
+.autoResultTop {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.autoResultValues {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.autoResultValues > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--admin-success-line);
+}
+.autoResultValues small {
+  font-size: 11px;
+  color: var(--admin-muted);
+}
+.autoResultValues strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.autoResultNote {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-success-fg);
+}
+
+.manualDisclosure {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+.manualToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--admin-muted);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.manualToggle:hover {
+  background: var(--admin-soft);
+  color: var(--foreground);
+}
+.manualBody {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border-top: 1px solid var(--admin-border-soft);
+  background: var(--admin-soft);
+}
+
+.queuedList {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.queuedTitle {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--admin-muted);
+}
+.queuedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--admin-border-soft);
+  background: var(--admin-soft);
+}
+.queuedRow > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.queuedRow strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.queuedRow small {
+  font-size: 11px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+.queuedRow > button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--admin-muted);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.queuedRow > button:hover {
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-fg);
+}
+
+@media (max-width: 767px) {
+  .oilSummaryGrid {
+    grid-template-columns: 1fr;
+  }
+  .inlineSearch {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 639px) {
+  .profileActionBar {
+    width: 100%;
+  }
+  .profileActionBar > button {
+    flex: 1 1 auto;
+  }
+  .reminderActions {
+    width: 100%;
+  }
+  .reminderActions > a,
+  .reminderActions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .oilCardFooter > a,
+  .oilCardFooter > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .statusSelectGroup {
+    width: 100%;
+  }
+  .statusSelectGroup > button {
+    width: 100%;
+  }
+  .itemActions {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .intervalGrid,
+  .autoResultValues {
+    grid-template-columns: 1fr;
+  }
 }

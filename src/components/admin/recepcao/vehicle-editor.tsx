@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Save, Loader2, UserRoundPlus } from "lucide-react";
+import { Save, Loader2, UserRoundPlus, RotateCcw } from "lucide-react";
 import { DocumentoModal } from "../documento-modal";
 import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
@@ -52,34 +52,50 @@ export function VehicleEditor({
   const [registerService, setRegisterService] = useState(!vehicle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
   function update<K extends keyof VeiculoForm>(key: K, value: VeiculoForm[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
+
+  function undoOwnerChange() {
+    if (!vehicle) return;
+    setForm((current) => ({
+      ...current,
+      trocar_proprietario: false,
+      nome: vehicle.cliente?.nome ?? "",
+      telefone: vehicle.cliente?.telefone ?? "",
+      consentimento_whatsapp: vehicle.cliente?.consentimento_whatsapp ?? false,
+    }));
+  }
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError("");
     if (!validPlate(form.placa))
       return setError("Confira a placa. Use ABC1234 ou ABC1D23.");
+    if (!form.modelo.trim()) return setError("Informe o modelo do veículo.");
     if (form.chassi && !validVin(form.chassi))
       return setError(
         "O chassi deve ter 17 caracteres, com letras e números válidos.",
       );
-    if (form.telefone.replace(/\D/g, "") && !/^\d{10,11}$/.test(form.telefone.replace(/\D/g, "")))
+    const digits = form.telefone.replace(/\D/g, "");
+    if (digits && !/^\d{10,11}$/.test(digits))
       return setError("Informe o telefone com DDD.");
     setBusy(true);
     try {
       const id = await receptionApi.saveVehicle(form);
       await onSaved(id, !vehicle && registerService);
-    } catch (error) {
+    } catch (cause) {
       setError(
-        error instanceof Error
-          ? error.message
+        cause instanceof Error
+          ? cause.message
           : "Não foi possível salvar o veículo.",
       );
     } finally {
       setBusy(false);
     }
   }
+
   return (
     <DocumentoModal
       eyebrow="Recepção da oficina"
@@ -135,53 +151,85 @@ export function VehicleEditor({
               />
             </label>
           </div>
-          <label className={styles.field}>
-            Telefone do cliente (opcional)
-            <MaskedInput
-              mask="phone"
-              type="tel"
-              autoComplete="tel-national"
-              value={form.telefone}
-              onValueChange={(value) => update("telefone", value)}
-              placeholder="(00) 00000-0000"
-            />
-          </label>
-          <label className={styles.field}>
-            Nome do cliente <span>opcional</span>
-            <Input
-              maxLength={200}
-              autoComplete="name"
-              value={form.nome}
-              onChange={(event) => update("nome", event.target.value)}
-              placeholder="Pode completar depois"
-            />
-          </label>
-          {vehicle && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                update("trocar_proprietario", true);
-                update("nome", "");
-                update("telefone", "");
-                update("consentimento_whatsapp", false);
-              }}
-            >
-              <UserRoundPlus /> Informar outro proprietário
-            </Button>
-          )}
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={form.consentimento_whatsapp}
-              onChange={(event) =>
-                update("consentimento_whatsapp", event.target.checked)
-              }
-            />
-            <span>
-              O cliente autorizou receber lembretes da oficina pelo WhatsApp.
-            </span>
-          </label>
+
+          <section className={styles.visitCard} aria-label="Dados do proprietário">
+            <div className={styles.visitCardHeader}>
+              <div className={styles.visitCardTitle}>
+                <h4>Proprietário atual</h4>
+              </div>
+              {vehicle && !form.trocar_proprietario && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    update("trocar_proprietario", true);
+                    update("nome", "");
+                    update("telefone", "");
+                    update("consentimento_whatsapp", false);
+                  }}
+                >
+                  <UserRoundPlus /> Trocar dono
+                </Button>
+              )}
+              {vehicle &&
+                form.trocar_proprietario &&
+                !vehicle.cliente?.anonimizado_em && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={undoOwnerChange}
+                  >
+                    <RotateCcw /> Manter anterior
+                  </Button>
+                )}
+            </div>
+
+            {vehicle && form.trocar_proprietario && (
+              <p className={styles.alertText}>
+                Novo proprietário — o histórico técnico do veículo será mantido.
+              </p>
+            )}
+
+            <div className={styles.twoColumns}>
+              <label className={styles.field}>
+                Nome do cliente <span>opcional</span>
+                <Input
+                  maxLength={200}
+                  autoComplete="name"
+                  value={form.nome}
+                  onChange={(event) => update("nome", event.target.value)}
+                  placeholder="Pode completar depois"
+                />
+              </label>
+              <label className={styles.field}>
+                Telefone / WhatsApp <span>opcional</span>
+                <MaskedInput
+                  mask="phone"
+                  type="tel"
+                  autoComplete="tel-national"
+                  value={form.telefone}
+                  onValueChange={(value) => update("telefone", value)}
+                  placeholder="(00) 00000-0000"
+                />
+              </label>
+            </div>
+
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={form.consentimento_whatsapp}
+                onChange={(event) =>
+                  update("consentimento_whatsapp", event.target.checked)
+                }
+              />
+              <span>
+                O cliente autorizou receber lembretes da oficina pelo WhatsApp.
+              </span>
+            </label>
+          </section>
+
           {!vehicle && (
             <div className={styles.servicePrompt}>
               <label className={styles.check}>
@@ -191,13 +239,14 @@ export function VehicleEditor({
                   onChange={(event) => setRegisterService(event.target.checked)}
                   aria-describedby="register-service-hint"
                 />
-                Registrar entrada após o cadastro
+                <span>Registrar entrada após o cadastro</span>
               </label>
               <p id="register-service-hint" className={styles.hint}>
                 A próxima etapa registra os serviços e abre o atendimento na oficina.
               </p>
             </div>
           )}
+
           <button
             className={styles.textButton}
             type="button"
@@ -205,12 +254,22 @@ export function VehicleEditor({
             onClick={() => setExpanded((value) => !value)}
           >
             {expanded
-              ? "Recolher dados opcionais"
-              : "Completar dados opcionais"}
+              ? "Recolher dados opcionais (cor, marca, ano, chassi)"
+              : "Completar dados opcionais (cor, marca, ano, chassi)"}
           </button>
+
           {expanded && (
-            <div className={styles.form}>
-              <div className={styles.twoColumns}>
+            <div className={styles.visitCard}>
+              <div className={styles.visitDetailsGrid}>
+                <label className={styles.field}>
+                  Marca
+                  <Input
+                    maxLength={100}
+                    value={form.marca}
+                    placeholder="Ex.: Volkswagen"
+                    onChange={(event) => update("marca", event.target.value)}
+                  />
+                </label>
                 <label className={styles.field}>
                   Cor
                   <Input
@@ -221,14 +280,6 @@ export function VehicleEditor({
                   />
                 </label>
                 <label className={styles.field}>
-                  Marca
-                  <Input
-                    maxLength={100}
-                    value={form.marca}
-                    onChange={(event) => update("marca", event.target.value)}
-                  />
-                </label>
-                <label className={styles.field}>
                   Ano
                   <Input
                     type="number"
@@ -236,6 +287,7 @@ export function VehicleEditor({
                     min={1900}
                     max={2200}
                     value={form.ano}
+                    placeholder="Ex.: 2022"
                     onChange={(event) => update("ano", event.target.value)}
                   />
                 </label>

@@ -31,11 +31,13 @@ const groups: { label: string; items: AdminTab[] }[] = [
 export function AdminNavShell({
   tab,
   onTabChange,
+  onNewVehicle,
   badges = {},
   children,
 }: {
   tab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
+  onNewVehicle?: () => void;
   badges?: BadgeMap;
   children: React.ReactNode;
 }) {
@@ -76,11 +78,14 @@ export function AdminNavShell({
             <strong>Shellton</strong>
             <small>Auto Mecânica</small>
           </div>
-          <ChevronRight size={15} />
         </div>
         <button
+          type="button"
           className="admin-new-service"
-          onClick={() => select("recepcao")}
+          onClick={() => {
+            if (onNewVehicle) onNewVehicle();
+            else select("recepcao");
+          }}
         >
           <Plus size={17} /> Receber veículo <ArrowUpRight size={15} />
         </button>

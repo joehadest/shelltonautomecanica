@@ -381,6 +381,9 @@ export const SERVICOS_PRONTOS: ServicoPronto[] = [
     descricao:
       "Substituído o fluido da direção hidráulica. Conferida a ausência de vazamento e de ar no sistema.",
     garantiaDias: 90,
+    lembrete: { tipo: "Óleo da direção · Hidráulica", meses: 24, km: 40000 },
+    mensagemCliente:
+      "O fluido da direção do seu {modelo} está no prazo de revisão/troca. Podemos agendar?",
   },
   {
     id: "bomba-agua",
@@ -467,6 +470,9 @@ export const SERVICOS_PRONTOS: ServicoPronto[] = [
     descricao:
       "Substituída a bateria. Conferidos terminais, fixação e tensão de carga.",
     garantiaDias: 90,
+    lembrete: { tipo: "Bateria · 24 meses", meses: 24, km: 40000 },
+    mensagemCliente:
+      "Está no prazo da revisão preventiva da bateria do seu {modelo}. Podemos agendar um teste rápido?",
   },
   {
     id: "alternador",
@@ -574,16 +580,22 @@ export const SERVICOS_PRONTOS: ServicoPronto[] = [
   },
 ];
 
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 export function filtrarServicos(termo: string, grupo: string) {
-  const q = termo.trim().toLowerCase();
+  const tokens = normalizeSearch(termo).trim().split(/\s+/).filter(Boolean);
   return SERVICOS_PRONTOS.filter((item) => {
     if (grupo && item.grupo !== grupo) return false;
-    if (!q) return true;
-    return (
-      item.nome.toLowerCase().includes(q) ||
-      item.grupo.toLowerCase().includes(q) ||
-      item.descricao.toLowerCase().includes(q)
+    if (tokens.length === 0) return true;
+    const haystack = normalizeSearch(
+      `${item.nome} ${item.grupo} ${item.descricao}`,
     );
+    return tokens.every((token) => haystack.includes(token));
   });
 }
 
@@ -594,12 +606,33 @@ export function mensagemRetornoServico(input: {
 }) {
   const primeiro = input.nome?.trim().split(/\s+/)[0];
   const saudacao = primeiro ? `Olá, ${primeiro}!` : "Olá!";
-  const alvo = input.tipo.trim().toLowerCase();
-  const preset = SERVICOS_PRONTOS.find(
-    (item) =>
-      item.lembrete?.tipo.toLowerCase() === alvo ||
-      item.nome.toLowerCase() === alvo,
-  );
+  const alvo = normalizeSearch(input.tipo).trim();
+  const baseAlvo = alvo.split("·")[0]?.trim() ?? alvo;
+  const preset = SERVICOS_PRONTOS.find((item) => {
+    const lembreteTipo = item.lembrete
+      ? normalizeSearch(item.lembrete.tipo)
+      : "";
+    const lembreteBase = lembreteTipo.split("·")[0]?.trim() ?? lembreteTipo;
+    const nome = normalizeSearch(item.nome);
+    return (
+      lembreteTipo === alvo ||
+      lembreteBase === baseAlvo ||
+      nome === alvo ||
+      nome === baseAlvo ||
+      (item.mensagemCliente &&
+        baseAlvo.length >= 4 &&
+        (lembreteTipo.includes(baseAlvo) ||
+          baseAlvo.includes(nome) ||
+          (item.id === "oleo-motor" && baseAlvo.startsWith("troca de oleo")) ||
+          (item.id === "rodizio" &&
+            (baseAlvo.includes("alinhamento") ||
+              baseAlvo.includes("rodizio"))) ||
+          (item.id === "higienizacao-ar" &&
+            baseAlvo.includes("ar-condicionado")) ||
+          (item.id === "pastilhas" && baseAlvo.includes("freios")) ||
+          (item.id === "velas" && baseAlvo.includes("velas"))))
+    );
+  });
   const corpo = preset?.mensagemCliente
     ? preset.mensagemCliente.split("{modelo}").join(input.modelo)
     : `Podemos combinar o retorno para ${input.tipo.toLowerCase()} do seu ${input.modelo}?`;

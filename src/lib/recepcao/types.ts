@@ -76,10 +76,13 @@ export interface VeiculoLista {
 export interface Lembrete {
   id: string;
   veiculo_id: string;
+  os_id?: string | null;
   tipo: string;
   data_prevista: string | null;
   km_previsto: number | null;
   enviado: boolean;
+  enviado_em?: string | null;
+  created_at?: string;
 }
 export interface Anexo {
   id: string;

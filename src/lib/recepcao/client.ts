@@ -111,13 +111,14 @@ export const receptionApi = {
       kmConfirmado: boolean;
     },
   ) {
+    const cleanKm = input.km.replace(/\D/g, "");
     return rpc<void>("oficina_editar_entrada", {
       p_veiculo: visit.veiculo_id,
       p_os: visit.id,
       p_revisao: visit.gestao_revisao ?? 0,
       p_entrada: input.entrada,
       p_saida: input.saida || null,
-      p_km: input.km === "" ? null : Number(input.km),
+      p_km: cleanKm === "" ? null : Number(cleanKm),
       p_observacoes: input.observacoes,
       p_km_confirmado: input.kmConfirmado,
     });
@@ -147,6 +148,33 @@ export const receptionApi = {
     rpc<void>("oficina_status_os", { p_id: id, p_status: status }),
   reminder: (data: Record<string, unknown>) =>
     rpc<string>("oficina_salvar_lembrete", { p_dados: data }),
+  async updateReminder(data: Record<string, unknown>) {
+    try {
+      return await rpc<void>("oficina_atualizar_lembrete", { p_dados: data });
+    } catch (error) {
+      if (error instanceof ReceptionSetupError) {
+        throw new Error(
+          "A edição de lembretes precisa ser ativada no Supabase (migração 20261218_gerenciar_lembretes.sql).",
+        );
+      }
+      throw error;
+    }
+  },
+  async deleteReminder(vehicleId: string, id: string) {
+    try {
+      return await rpc<boolean>("oficina_excluir_lembrete", {
+        p_veiculo_id: vehicleId,
+        p_id: id,
+      });
+    } catch (error) {
+      if (error instanceof ReceptionSetupError) {
+        throw new Error(
+          "A exclusão de lembretes precisa ser ativada no Supabase (migração 20261218_gerenciar_lembretes.sql).",
+        );
+      }
+      throw error;
+    }
+  },
   contact: (id: string) => rpc<void>("oficina_marcar_contato", { p_id: id }),
   async upload(
     vehicle: string,

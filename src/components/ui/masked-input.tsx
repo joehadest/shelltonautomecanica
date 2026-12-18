@@ -35,6 +35,7 @@ const MaskedInput = React.forwardRef<HTMLInputElement, MaskedInputProps>(
       placa: 8,
       cnpj: 18,
       cpfCnpj: 18,
+      km: 9,
       time: 5,
     };
 
@@ -47,9 +48,13 @@ const MaskedInput = React.forwardRef<HTMLInputElement, MaskedInputProps>(
         inputMode={inputMode ?? maskInputMode(mask)}
         // pt-BR: teclado decimal no mobile tende a exibir vírgula; ponto também é aceito na máscara.
         lang={mask === "currency" ? "pt-BR" : undefined}
-        autoComplete={mask === "currency" ? "off" : undefined}
+        autoComplete={mask === "currency" || mask === "km" ? "off" : undefined}
         maxLength={maxLength ?? defaults[mask]}
-        className={cn(mask === "placa" && "uppercase", className)}
+        className={cn(
+          mask === "placa" && "uppercase",
+          mask === "km" && "tabular-nums",
+          className,
+        )}
         value={value}
         onChange={(e) => onValueChange(applyMask(mask, e.target.value))}
         {...props}

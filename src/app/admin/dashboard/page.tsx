@@ -34,7 +34,12 @@ function DashboardContent() {
   };
 
   return (
-    <AdminNavShell tab={tab} onTabChange={setTab} badges={badges}>
+    <AdminNavShell
+      tab={tab}
+      onTabChange={setTab}
+      onNewVehicle={() => router.push("/admin/dashboard/recepcao?novo=1")}
+      badges={badges}
+    >
       {tab === "visao" && <OverviewPanel />}
       {tab === "agendamentos" && <AgendamentosPanel />}
       {tab === "fila" && <FilaPanel />}

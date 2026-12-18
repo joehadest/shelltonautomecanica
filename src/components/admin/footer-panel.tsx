@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { PanelBottom, Save } from "lucide-react";
+import { Loader2, RotateCcw, Save } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { MaskedInput } from "@/components/ui/masked-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useDB, footerApi } from "@/lib/store";
+import { useDB, useDBLoading, footerApi } from "@/lib/store";
 import { resolveFooter } from "@/lib/footer-defaults";
 import { maskPhone } from "@/lib/masks";
 import type { FooterConfig } from "@/lib/types";
@@ -36,6 +36,7 @@ function toDraft(footer: FooterConfig): FooterDraft {
 
 export function FooterPanel() {
   const { footer } = useDB();
+  const loading = useDBLoading();
   const resolved = resolveFooter(footer);
   const [draft, setDraft] = useState<FooterDraft>(() => toDraft(resolved));
   const [syncedFooter, setSyncedFooter] = useState(footer);
@@ -52,46 +53,52 @@ export function FooterPanel() {
 
   const current = toDraft(resolved);
   const hasChanges = (Object.keys(draft) as (keyof FooterDraft)[]).some(
-    (k) => draft[k] !== current[k]
+    (k) => draft[k] !== current[k],
   );
 
   async function salvar() {
+    if (saving) return;
+    if (
+      draft.instagram_url.trim() &&
+      !/^https?:\/\//i.test(draft.instagram_url.trim())
+    ) {
+      toast.error("O link do Instagram deve começar com https:// ou http://.");
+      return;
+    }
     setSaving(true);
     try {
       await footerApi.update(draft);
       toast.success("Rodapé atualizado no site!");
     } catch (err) {
       const msg =
-        err instanceof Error
-          ? err.message
-          : "Erro ao salvar rodapé.";
+        err instanceof Error ? err.message : "Erro ao salvar rodapé.";
       toast.error(msg);
     } finally {
       setSaving(false);
     }
   }
 
+  if (loading) {
+    return (
+      <div
+        className="h-80 animate-pulse rounded-2xl border border-border bg-card"
+        role="status"
+        aria-label="Carregando configurações do rodapé"
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <PanelBottom className="size-5 text-primary" />
-        <h2 className="text-lg font-semibold text-foreground">
-          Informações do rodapé
-        </h2>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Edite os textos de contato e redes sociais exibidos no rodapé de todas
-        as páginas públicas.
-      </p>
-
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Conteúdo do rodapé</CardTitle>
           <CardDescription>
-            Slogan, endereço, telefone, horário e redes sociais.
+            Slogan, endereço, telefone, horário e redes sociais exibidos em
+            todas as páginas públicas.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="slogan">Slogan (abaixo do logo)</Label>
             <Textarea
@@ -154,7 +161,9 @@ export function FooterPanel() {
               />
             </div>
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="tagline">Frase inferior (barra de copyright)</Label>
+              <Label htmlFor="tagline">
+                Frase inferior (barra de copyright)
+              </Label>
               <Input
                 id="tagline"
                 value={draft.tagline}
@@ -163,10 +172,32 @@ export function FooterPanel() {
             </div>
           </div>
 
-          <Button onClick={salvar} disabled={saving || !hasChanges}>
-            <Save />
-            {saving ? "Salvando..." : "Salvar alterações"}
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--admin-border-soft)] pt-4">
+            <p className="text-xs text-muted-foreground">
+              {hasChanges
+                ? "Alterações ainda não salvas."
+                : "Rodapé atualizado."}
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDraft(toDraft(resolved))}
+                disabled={saving || !hasChanges}
+              >
+                <RotateCcw />
+                Descartar
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void salvar()}
+                disabled={saving || !hasChanges}
+              >
+                {saving ? <Loader2 className="animate-spin" /> : <Save />}
+                {saving ? "Salvando..." : "Salvar alterações"}
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>

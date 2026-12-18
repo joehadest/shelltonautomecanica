@@ -1,10 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, ArrowUpRight } from "lucide-react";
-import { ADMIN_NAV, type AdminTab } from "./admin-nav";
+import { Search, ArrowUpRight, Droplets } from "lucide-react";
+import { ADMIN_NAV } from "./admin-nav";
 import { DocumentoModal } from "./documento-modal";
 import { Input } from "@/components/ui/input";
+
+const EXTRA_COMMANDS = [
+  {
+    id: "troca-oleo",
+    label: "Trocas de óleo e lembretes",
+    description: "Prazos vencidos, revisões programadas e alertas por km ou data.",
+    href: "/admin/dashboard/recepcao?aba=lembretes",
+    icon: Droplets,
+  },
+];
 
 export function AdminSectionSearch() {
   const router = useRouter();
@@ -15,7 +25,20 @@ export function AdminSectionSearch() {
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
-  const items = ADMIN_NAV.filter((item) =>
+  const navEntries = [
+    ...ADMIN_NAV.map((item) => ({
+      id: item.id,
+      label: item.label,
+      description: item.description,
+      href:
+        item.id === "recepcao"
+          ? "/admin/dashboard/recepcao"
+          : "/admin/dashboard?secao=" + item.id,
+      icon: item.icon,
+    })),
+    ...EXTRA_COMMANDS,
+  ];
+  const items = navEntries.filter((item) =>
     normalize(item.label + " " + item.description).includes(normalize(query)),
   );
   useEffect(() => {
@@ -29,12 +52,8 @@ export function AdminSectionSearch() {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
-  function select(id: AdminTab) {
-    router.push(
-      id === "recepcao"
-        ? "/admin/dashboard/recepcao"
-        : "/admin/dashboard?secao=" + id,
-    );
+  function selectHref(href: string) {
+    router.push(href);
     setOpen(false);
   }
   return (
@@ -63,14 +82,14 @@ export function AdminSectionSearch() {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (items[0]) select(items[0].id);
+              if (items[0]) selectHref(items[0].href);
             }}
           >
             <Input
               autoFocus
               data-autofocus
               aria-label="Buscar seção"
-              placeholder="Recepção, documentos, agenda..."
+              placeholder="Recepção, troca de óleo, documentos, agenda..."
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -80,7 +99,7 @@ export function AdminSectionSearch() {
               <button
                 type="button"
                 key={item.id}
-                onClick={() => select(item.id)}
+                onClick={() => selectHref(item.href)}
               >
                 <item.icon size={19} />
                 <span>

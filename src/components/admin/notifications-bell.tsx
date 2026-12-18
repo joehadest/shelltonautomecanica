@@ -31,8 +31,19 @@ export function NotificationsBell() {
         setOpen(false);
       }
     }
-    if (open) document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false);
+      }
+    }
+    if (open) {
+      document.addEventListener("mousedown", onClick);
+      document.addEventListener("keydown", onKeyDown);
+    }
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [open]);
 
   function toggle() {
@@ -49,8 +60,11 @@ export function NotificationsBell() {
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={toggle}
         aria-label="Notificações"
+        aria-expanded={open}
+        aria-haspopup="true"
         className="press-effect relative inline-flex size-10 cursor-pointer items-center justify-center rounded-md text-foreground hover:bg-secondary"
       >
         <Bell className="size-5" />
@@ -67,16 +81,22 @@ export function NotificationsBell() {
             <p className="text-sm font-semibold text-foreground">Notificações</p>
             <div className="flex items-center gap-1">
               <button
+                type="button"
+                disabled={unreadCount === 0}
                 onClick={() => markAllRead()}
                 title="Marcar todas como lidas"
-                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+                aria-label="Marcar todas como lidas"
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <CheckCheck className="size-4" />
               </button>
               <button
+                type="button"
+                disabled={items.length === 0}
                 onClick={() => clearNotifications()}
-                title="Limpar"
-                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+                title="Limpar notificações"
+                aria-label="Limpar notificações"
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Trash2 className="size-4" />
               </button>

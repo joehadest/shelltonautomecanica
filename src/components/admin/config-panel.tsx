@@ -75,6 +75,12 @@ export function ConfigPanel() {
       } else {
         toast.error(res.reason);
       }
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível ativar as notificações.",
+      );
     } finally {
       setLoading(false);
     }
@@ -86,6 +92,12 @@ export function ConfigPanel() {
       await disablePush();
       setSubscribed(false);
       toast.info("Notificações desativadas neste dispositivo.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível desativar as notificações.",
+      );
     } finally {
       setLoading(false);
     }
@@ -102,6 +114,10 @@ export function ConfigPanel() {
         const err = "error" in res ? res.error : undefined;
         toast.error(err ?? "Falha ao enviar teste.");
       }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Falha ao enviar teste.",
+      );
     } finally {
       setTesting(false);
     }

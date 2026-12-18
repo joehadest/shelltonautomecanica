@@ -1961,3 +1961,107 @@ body:has(.admin-shell[data-admin-theme="dark"]) [data-sonner-toast] {
     display: none;
   }
 }
+
+/* Shared contextual action menu (replaces overcrowded action button rows). */
+.admin-action-menu {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.admin-theme.admin-action-popover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 120;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 228px;
+  max-width: min(300px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 14px 36px #17202424;
+  animation: admin-dialog-fade 0.14s ease-out;
+}
+.admin-theme.admin-action-popover[data-admin-theme="dark"] {
+  box-shadow: 0 16px 40px #00000055;
+}
+.admin-theme.admin-action-popover .admin-action-separator {
+  height: 1px;
+  background: var(--border);
+  margin: 5px 6px;
+}
+.admin-theme.admin-action-popover .admin-action-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--foreground);
+  transition: background 0.14s, color 0.14s;
+  cursor: pointer;
+}
+.admin-theme.admin-action-popover .admin-action-item:hover:not(:disabled) {
+  background: var(--admin-soft);
+}
+.admin-theme.admin-action-popover .admin-action-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.admin-theme.admin-action-popover .admin-action-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.admin-theme.admin-action-popover .admin-action-item > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--admin-muted);
+}
+.admin-theme.admin-action-popover .admin-action-item[data-destructive="true"],
+.admin-theme.admin-action-popover
+  .admin-action-item[data-destructive="true"]
+  > svg {
+  color: var(--admin-danger-fg);
+}
+.admin-theme.admin-action-popover
+  .admin-action-item[data-destructive="true"]:hover:not(:disabled) {
+  background: var(--admin-danger-bg);
+}
+.admin-theme.admin-action-popover .admin-action-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.admin-theme.admin-action-popover .admin-action-copy strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.admin-theme.admin-action-popover .admin-action-copy small {
+  display: block;
+  font-size: 11px;
+  color: var(--admin-muted);
+  line-height: 1.35;
+  white-space: normal;
+}
+@media (max-width: 639px) {
+  .admin-theme.admin-action-popover .admin-action-item {
+    min-height: 44px;
+  }
+}
