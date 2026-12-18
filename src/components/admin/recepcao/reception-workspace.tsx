@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { adminTabHref } from "@/components/admin/admin-nav";
 import { AdminNavShell } from "@/components/admin/admin-nav-shell";
 import { useDB, getListaEspera } from "@/lib/store";
 import { ReceptionPanel, type ReceptionView } from "./reception-panel";
@@ -28,7 +29,7 @@ export function ReceptionWorkspace({
       badges={{ agendamentos: pendentes, fila: listaEspera }}
       onNewVehicle={() => setOpenNewSignal((n) => n + 1)}
       onTabChange={(tab) => {
-        if (tab !== "recepcao") router.push("/admin/dashboard?secao=" + tab);
+        if (tab !== "recepcao") router.push(adminTabHref(tab));
       }}
     >
       <ReceptionPanel

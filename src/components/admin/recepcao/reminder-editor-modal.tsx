@@ -148,12 +148,12 @@ export function ReminderEditorModal({
       }}
       title={editing ? "Editar lembrete de troca" : "Programar troca / revisão"}
       description={`${vehicle.placa} · ${vehicle.modelo}`}
-      footer={
+      footer={(close) => (
         <>
           <Button
             type="button"
             variant="outline"
-            onClick={onClose}
+            onClick={close}
             disabled={busy}
           >
             Cancelar
@@ -169,7 +169,7 @@ export function ReminderEditorModal({
             {editing ? "Salvar alterações" : "Salvar lembrete"}
           </Button>
         </>
-      }
+      )}
     >
       <form id="reminder-form" onSubmit={save}>
         <fieldset disabled={busy} className={styles.form}>

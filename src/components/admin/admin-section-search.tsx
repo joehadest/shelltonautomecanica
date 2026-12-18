@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, ArrowUpRight, Droplets } from "lucide-react";
-import { ADMIN_NAV } from "./admin-nav";
+import { ADMIN_NAV, adminTabHref } from "./admin-nav";
 import { DocumentoModal } from "./documento-modal";
 import { Input } from "@/components/ui/input";
 
@@ -30,10 +30,7 @@ export function AdminSectionSearch() {
       id: item.id,
       label: item.label,
       description: item.description,
-      href:
-        item.id === "recepcao"
-          ? "/admin/dashboard/recepcao"
-          : "/admin/dashboard?secao=" + item.id,
+      href: adminTabHref(item.id),
       icon: item.icon,
     })),
     ...EXTRA_COMMANDS,
@@ -71,14 +68,13 @@ export function AdminSectionSearch() {
         <span>Ir para uma seção...</span>
         <kbd>Ctrl K</kbd>
       </button>
-      {open && (
-        <DocumentoModal
-          open
-          onClose={() => setOpen(false)}
-          eyebrow="Navegação rápida"
-          title="Aonde vamos?"
-          description="Encontre uma ferramenta do painel."
-        >
+      <DocumentoModal
+        open={open}
+        onClose={() => setOpen(false)}
+        eyebrow="Navegação rápida"
+        title="Aonde vamos?"
+        description="Encontre uma ferramenta do painel."
+      >
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -116,7 +112,6 @@ export function AdminSectionSearch() {
             </p>
           )}
         </DocumentoModal>
-      )}
     </>
   );
 }

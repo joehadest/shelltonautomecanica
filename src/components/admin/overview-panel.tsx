@@ -13,10 +13,12 @@ import {
   Inbox,
   FileText,
   CalendarDays,
+  CalendarRange,
   Activity,
   Wrench,
   Droplets,
 } from "lucide-react";
+import { adminTabHref, type AdminTab } from "./admin-nav";
 import { Badge } from "@/components/ui/badge";
 import { useDB, useDBLoading, getFilaAtiva, getListaEspera } from "@/lib/store";
 import { resolveAgenda } from "@/lib/agenda-defaults";
@@ -49,7 +51,7 @@ export function OverviewPanel() {
       value: pending.length,
       note: "Aguardando sua aprovação",
       icon: Inbox,
-      section: "agendamentos",
+      section: "agendamentos" as AdminTab,
       tone: "red",
     },
     {
@@ -57,7 +59,7 @@ export function OverviewPanel() {
       value: active.length,
       note: `${free} vaga${free === 1 ? " disponível" : "s disponíveis"} no pátio`,
       icon: CarFront,
-      section: "fila",
+      section: "fila" as AdminTab,
       tone: "neutral",
     },
     {
@@ -65,7 +67,7 @@ export function OverviewPanel() {
       value: waiting.length,
       note: "Aguardando liberação de vaga",
       icon: Clock3,
-      section: "fila",
+      section: "fila" as AdminTab,
       tone: "amber",
     },
     {
@@ -73,7 +75,7 @@ export function OverviewPanel() {
       value: ready.length,
       note: "Serviços concluídos na fila",
       icon: CheckCheck,
-      section: "fila",
+      section: "fila" as AdminTab,
       tone: "green",
     },
   ];
@@ -101,13 +103,11 @@ export function OverviewPanel() {
   });
   const max = Math.max(1, ...weekdays.map((day) => day.count));
   const totalWeek = weekdays.reduce((total, day) => total + day.count, 0);
-  function go(section: string) {
-    if (section === "recepcao") {
-      router.push("/admin/dashboard/recepcao");
-    } else if (section === "lembretes") {
+  function go(section: AdminTab | "lembretes") {
+    if (section === "lembretes") {
       router.push("/admin/dashboard/recepcao?aba=lembretes");
     } else {
-      router.push("/admin/dashboard?secao=" + section);
+      router.push(adminTabHref(section));
     }
   }
   return (
@@ -352,25 +352,31 @@ export function OverviewPanel() {
               icon: CarFront,
               label: "Recepção de veículos",
               text: "Cadastro, histórico e ordens de serviço",
-              section: "recepcao",
+              section: "recepcao" as AdminTab,
+            },
+            {
+              icon: CalendarRange,
+              label: "Programação semanal",
+              text: "Caderno semanal de carros marcados por dia",
+              section: "programacao" as AdminTab,
             },
             {
               icon: Droplets,
               label: "Trocas de óleo e lembretes",
               text: "Prazos vencidos, próximos retornos e avisos",
-              section: "lembretes",
+              section: "lembretes" as const,
             },
             {
               icon: FileText,
               label: "Documentos da oficina",
               text: "Orçamentos, recibos e notas de serviço",
-              section: "documentos",
+              section: "documentos" as AdminTab,
             },
             {
               icon: CalendarDays,
               label: "Agenda e disponibilidade",
               text: "Dias, horários e capacidade de atendimento",
-              section: "agenda",
+              section: "agenda" as AdminTab,
             },
           ].map((item) => (
             <button

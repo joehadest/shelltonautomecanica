@@ -8,7 +8,11 @@ export function adminResumePath(value: string | null): string | null {
     const url = new URL(value, LOCAL_ORIGIN);
     if (
       url.origin !== LOCAL_ORIGIN ||
-      !["/admin/dashboard", "/admin/dashboard/recepcao"].includes(url.pathname)
+      ![
+        "/admin/dashboard",
+        "/admin/dashboard/recepcao",
+        "/admin/dashboard/programacao",
+      ].includes(url.pathname)
     )
       return null;
     return url.pathname + url.search;

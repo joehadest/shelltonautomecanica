@@ -201,6 +201,9 @@
 }
 /* The header and side rail form one continuous graphite frame. */
 .admin-topbar {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
   border: 0;
   padding-top: env(safe-area-inset-top);
   background: var(--card);
@@ -413,8 +416,18 @@
   color: #b1babc;
   font-size: 13px;
   transition:
-    background 0.16s,
-    color 0.16s;
+    background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    scale 0.14s ease;
+}
+.admin-nav-group > button:active {
+  scale: 0.985;
+}
+.admin-nav-group > button > svg {
+  transition:
+    color 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .admin-nav-group > button > span {
   flex: 1;
@@ -430,6 +443,7 @@
 }
 .admin-nav-group > button[aria-current="page"] > svg {
   color: #f27c88;
+  transform: scale(1.08);
 }
 .admin-nav-count {
   background: #ffffff18;
@@ -461,6 +475,8 @@
   color: #788688;
 }
 .admin-workspace {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -476,6 +492,13 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
+  transition:
+    opacity 0.11s ease-in,
+    translate 0.11s ease-in;
+}
+.admin-scroll > .admin-page[data-leaving="true"] {
+  opacity: 0;
+  translate: 0 6px;
 }
 .admin-page-heading {
   display: flex;
@@ -528,10 +551,13 @@
 .admin-heading-compact .admin-breadcrumb {
   margin-bottom: 4px;
 }
+.admin-heading-enter {
+  animation: admin-heading-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .admin-panel-enter {
   min-width: 0;
   flex: 1;
-  animation: admin-workspace-in 0.24s ease-out;
+  animation: admin-workspace-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .admin-page-footer {
   padding-block: 30px 20px;
@@ -568,14 +594,53 @@
   color: var(--foreground);
   color-scheme: light;
 }
-.admin-shell .admin-modal[open] {
-  animation: admin-dialog-fade 0.2s ease-out;
+.admin-shell .admin-modal[open],
+.ui-dialog.admin-theme[open] {
+  animation: admin-dialog-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.admin-shell .admin-modal[data-closing="true"],
+.ui-dialog.admin-theme[data-closing="true"] {
+  animation: admin-dialog-out 0.17s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+.admin-more-sheet[open] {
+  animation: admin-sheet-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.admin-more-sheet[data-closing="true"] {
+  animation: admin-sheet-out 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+.admin-shell .admin-modal:not([open]),
+.ui-dialog.admin-theme:not([open]),
+.admin-more-sheet:not([open]) {
+  display: none !important;
+  pointer-events: none !important;
 }
 .admin-shell .admin-modal::backdrop,
 .ui-dialog.admin-theme::backdrop,
 .admin-more-sheet::backdrop {
   background: #1b242c66;
   backdrop-filter: blur(5px);
+}
+.admin-shell .admin-modal[open]::backdrop,
+.ui-dialog.admin-theme[open]::backdrop,
+.admin-more-sheet[open]::backdrop {
+  animation: admin-backdrop-fade-in 0.2s ease-out;
+}
+.admin-shell .admin-modal[data-closing="true"]::backdrop,
+.ui-dialog.admin-theme[data-closing="true"]::backdrop,
+.admin-more-sheet[data-closing="true"]::backdrop {
+  animation: admin-backdrop-fade-out 0.17s ease-in forwards;
+}
+@supports (-webkit-touch-callout: none) {
+  /* Evita freeze de compositing de toque no iOS Safari Standalone ao fechar <dialog>. */
+  .admin-shell .admin-modal::backdrop,
+  .ui-dialog.admin-theme::backdrop,
+  .admin-more-sheet::backdrop {
+    background: #0d1218a6;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 .ui-dialog-content {
   background: var(--card);
@@ -673,22 +738,84 @@ body:has(.admin-shell) [data-sonner-toast] {
   --normal-border: #e2e5df;
   --normal-text: #202326;
 }
+@keyframes admin-heading-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
 @keyframes admin-workspace-in {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    translate: 0 10px;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    translate: none;
   }
 }
-@keyframes admin-dialog-fade {
+@keyframes admin-dialog-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.97;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+    scale: none;
+  }
+}
+@keyframes admin-dialog-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.96;
+  }
+}
+@keyframes admin-sheet-in {
+  from {
+    opacity: 0.35;
+    translate: 0 42px;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+@keyframes admin-sheet-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 46px;
+  }
+}
+@keyframes admin-backdrop-fade-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes admin-backdrop-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 @media (min-width: 1800px) {
@@ -741,6 +868,7 @@ body:has(.admin-shell) [data-sonner-toast] {
   }
   .admin-bottom-nav {
     display: block;
+    position: relative;
     z-index: 40;
     flex-shrink: 0;
     padding: 8px max(12px, env(safe-area-inset-right))
@@ -773,6 +901,20 @@ body:has(.admin-shell) [data-sonner-toast] {
     color: var(--admin-muted);
     font-size: 11px;
     font-weight: 600;
+    padding-inline: 2px;
+    transition:
+      background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.2s ease,
+      scale 0.14s ease;
+  }
+  .admin-bottom-nav button:active {
+    scale: 0.93;
+  }
+  .admin-bottom-nav button > span:last-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .admin-bottom-nav button[aria-current="page"],
   .admin-bottom-nav button.is-active {
@@ -781,6 +923,13 @@ body:has(.admin-shell) [data-sonner-toast] {
   }
   .admin-mobile-icon {
     position: relative;
+    transition:
+      translate 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+      scale 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .admin-bottom-nav button[aria-current="page"] .admin-mobile-icon {
+    translate: 0 -1px;
+    scale: 1.07;
   }
   .admin-mobile-icon small {
     position: absolute;
@@ -797,6 +946,9 @@ body:has(.admin-shell) [data-sonner-toast] {
     color: var(--foreground);
     border-color: var(--border);
     box-shadow: 0 -20px 80px #17202422;
+    padding: 0;
+  }
+  .admin-more-sheet-inner {
     padding: 12px 20px max(24px, env(safe-area-inset-bottom));
   }
   .admin-sheet-grip {
@@ -806,7 +958,7 @@ body:has(.admin-shell) [data-sonner-toast] {
     background: var(--border);
     margin: 0 auto 24px;
   }
-  .admin-more-sheet > header {
+  .admin-more-sheet header {
     display: flex;
     justify-content: space-between;
     gap: 15px;
@@ -940,14 +1092,37 @@ body:has(.admin-shell) [data-sonner-toast] {
   .ui-dialog-content {
     padding: 22px 18px;
   }
+  .admin-shell .admin-modal[open],
+  .ui-dialog.admin-theme[open] {
+    animation: admin-sheet-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .admin-shell .admin-modal[data-closing="true"],
+  .ui-dialog.admin-theme[data-closing="true"] {
+    animation: admin-sheet-out 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
   .admin-notifications {
     top: calc(60px + env(safe-area-inset-top));
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-panel-enter,
-  .admin-shell .admin-modal[open] {
-    animation: none;
+  .admin-heading-enter,
+  .admin-shell .admin-modal[open],
+  .admin-shell .admin-modal[data-closing="true"],
+  .ui-dialog.admin-theme[open],
+  .ui-dialog.admin-theme[data-closing="true"],
+  .admin-more-sheet[open],
+  .admin-more-sheet[data-closing="true"],
+  .admin-shell .admin-modal::backdrop,
+  .ui-dialog.admin-theme::backdrop,
+  .admin-more-sheet::backdrop {
+    animation: none !important;
+  }
+  .admin-scroll > .admin-page,
+  .admin-nav-group > button,
+  .admin-bottom-nav button,
+  .admin-mobile-icon {
+    transition: none !important;
   }
 }
 

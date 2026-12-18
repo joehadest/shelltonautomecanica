@@ -138,13 +138,13 @@ export function VisitManagementDialog({
       onClose={() => {
         if (!busy) onClose();
       }}
-      footer={
+      footer={(close) => (
         <>
           <Button
             variant="outline"
             data-autofocus
             disabled={busy}
-            onClick={onClose}
+            onClick={close}
           >
             Cancelar
           </Button>
@@ -164,7 +164,7 @@ export function VisitManagementDialog({
             {deleting ? "Excluir entrada" : "Salvar alterações"}
           </Button>
         </>
-      }
+      )}
     >
       <form id={formId} onSubmit={save}>
         <fieldset className={styles.form} disabled={busy}>

@@ -62,6 +62,13 @@ import {
   type VeiculoDetalhe,
 } from "@/lib/recepcao/types";
 import { MaintenancePicker } from "./maintenance-picker";
+import type { ProgramacaoItem } from "@/lib/programacao/types";
+import { formatShortDayLabel } from "@/lib/programacao/utils";
+import { parseScheduledServicesToItems } from "@/lib/programacao/sync-helpers";
+import {
+  syncAddedItemsToProgramacao,
+  syncNewVisitToProgramacao,
+} from "@/lib/programacao/sync";
 import styles from "./recepcao.module.css";
 
 type QueuedReminder = {
@@ -309,6 +316,7 @@ export function VisitEditor({
   completedService = false,
   warrantyItem = "",
   openVisitId,
+  scheduledSeed,
   onClose,
   onSaved,
 }: {
@@ -316,8 +324,9 @@ export function VisitEditor({
   completedService?: boolean;
   warrantyItem?: string;
   openVisitId?: string;
+  scheduledSeed?: ProgramacaoItem | null;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (syncAction?: "linked" | "created" | "skipped") => Promise<void>;
 }) {
   const [id] = useState(() => crypto.randomUUID());
   const [reminderRequestId] = useState(() => crypto.randomUUID());
@@ -359,8 +368,26 @@ export function VisitEditor({
   const [status, setStatus] = useState<OsStatus>(
     completedService ? "entregue" : "na_oficina",
   );
-  const [notes, setNotes] = useState("");
-  const [items, setItems] = useState<DraftItem[]>(() => [newItem()]);
+  const [notes, setNotes] = useState(() =>
+    !openVisitId && scheduledSeed
+      ? `Agendado na Programação Semanal (${formatShortDayLabel(scheduledSeed.data_prevista)}).`
+      : "",
+  );
+  const [items, setItems] = useState<DraftItem[]>(() => {
+    if (!openVisitId && scheduledSeed?.servico) {
+      return parseScheduledServicesToItems(scheduledSeed.servico).map(
+        (parsed) => ({
+          id: crypto.randomUUID(),
+          tipo: parsed.tipo,
+          descricao: parsed.descricao,
+          valor: "",
+          garantia: String(parsed.garantiaDias),
+        }),
+      );
+    }
+    return [newItem()];
+  });
+  const [syncToSchedule, setSyncToSchedule] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
 
   // Maintenance reminders state with derived automatic calculation for ALL replacement types
@@ -613,6 +640,7 @@ export function VisitEditor({
             }
           : null,
       };
+      let syncAction: "linked" | "created" | "skipped" = "skipped";
       if (openVisitId) {
         await receptionApi.addItems(vehicle.id, openVisitId, payload.itens);
         for (const rem of allReminders) {
@@ -624,6 +652,11 @@ export function VisitEditor({
             km_previsto: rem.km_previsto,
           });
         }
+        await syncAddedItemsToProgramacao({
+          vehicle,
+          osId: openVisitId,
+          addedDescriptions: payload.itens.map((item) => item.descricao),
+        });
       } else {
         if (origin) await receptionApi.warrantyReturn(payload, origin);
         else await receptionApi.createVisit(payload);
@@ -636,8 +669,19 @@ export function VisitEditor({
             km_previsto: rem.km_previsto,
           });
         }
+        const syncResult = await syncNewVisitToProgramacao({
+          vehicle,
+          osId: id,
+          visitDate: date,
+          status,
+          itemDescriptions: payload.itens.map((item) => item.descricao),
+          observacoes: notes,
+          programacaoId: scheduledSeed?.id ?? null,
+          createIfMissing: syncToSchedule,
+        });
+        syncAction = syncResult.action;
       }
-      await onSaved();
+      await onSaved(syncAction);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -668,9 +712,9 @@ export function VisitEditor({
               : "Registrar entrada"
       }
       description={vehicle.placa + " · " + vehicle.modelo}
-      footer={
+      footer={(close) => (
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={close} disabled={busy}>
             Cancelar
           </Button>
           <Button type="submit" form="visit-form" disabled={busy}>
@@ -682,7 +726,7 @@ export function VisitEditor({
                 : "Salvar entrada"}
           </Button>
         </>
-      }
+      )}
     >
       <form id="visit-form" onSubmit={save}>
         <fieldset disabled={busy} className={styles.form}>
@@ -957,6 +1001,29 @@ export function VisitEditor({
             </section>
           ))}
 
+          {/* Sincronização com Programação Semanal */}
+          {!openVisitId && (
+            <div className={styles.servicePrompt}>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={syncToSchedule}
+                  onChange={(event) => setSyncToSchedule(event.target.checked)}
+                />
+                <span>
+                  {scheduledSeed
+                    ? `Sincronizar com o agendamento de ${formatShortDayLabel(scheduledSeed.data_prevista)} na Programação Semanal`
+                    : "Sincronizar automaticamente com a Programação Semanal"}
+                </span>
+              </label>
+              <p className={styles.hint}>
+                {scheduledSeed
+                  ? "Os serviços agendados já foram preenchidos acima. Ao salvar, o card na semana muda automaticamente para Na oficina."
+                  : "Atualiza um agendamento existente deste carro ou cria o card na semana sem precisar anotar duas vezes."}
+              </p>
+            </div>
+          )}
+
           {/* Step 3: Próximas trocas automáticas (óleo, filtros, correias, tudo) */}
           <section className={styles.visitCard} aria-label="Programação de próximas trocas">
             <label className={styles.check}>
@@ -1029,7 +1096,6 @@ export function VisitEditor({
                     })}
                   </div>
                 )}
-
                 <MaintenancePicker
                   idPrefix="visit-reminder"
                   selectedTypeId={selectedTipoId}

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test:vehicles": "node --test tests/vehicle-catalog.test.mjs",
     "test:recepcao": "node --test tests/recepcao.test.mjs",
+    "test:programacao": "node --test tests/programacao.test.mjs",
     "test:pwa": "node --test tests/pwa-resume.test.mjs",
     "test:pdf": "node --test tests/documento-pdf.test.mjs",
     "preview:pdf": "node scripts/preview-documentos.mjs"

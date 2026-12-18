@@ -2,13 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  Calendar,
   CarFront,
+  ChevronLeft,
+  ChevronRight,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
-  UserRound,
+  User,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -97,23 +101,22 @@ export function VehicleDirectory({
   }, [visiblePage, cleanQuery]);
 
   return (
-    <section className={styles.panel} aria-label="Controle de veículos">
-      <div className={styles.panelTop}>
-        <div>
-          <h2>Veículos da oficina</h2>
-          <p className={styles.hint}>
-            Consulte o histórico, registre novas entradas ou acompanhe serviços em andamento.
-          </p>
-        </div>
-      </div>
-
-      <div className={styles.filterToolbar}>
-        <div role="group" aria-label="Filtrar veículos" className={styles.tabs}>
+    <section
+      className={styles.directorySection}
+      aria-label="Controle de veículos"
+    >
+      <div className={styles.filterRow}>
+        <div
+          role="group"
+          aria-label="Filtrar veículos"
+          className={styles.filterChips}
+        >
           {(Object.entries(filters) as [FiltroVeiculos, string][]).map(
             ([key, label]) => (
               <button
                 type="button"
                 key={key}
+                className={styles.filterChip}
                 aria-pressed={key === filter}
                 onClick={() => navigate({ filter: key, page: 0 })}
               >
@@ -123,219 +126,228 @@ export function VehicleDirectory({
           )}
         </div>
 
-        <div className={styles.inlineSearch}>
-          <Search size={16} aria-hidden="true" />
-          <Input
-            type="search"
-            value={quickFilter}
-            onChange={(event) => setQuickFilter(event.target.value)}
-            placeholder="Filtrar placa, modelo ou cliente..."
-            aria-label="Filtrar veículos exibidos"
-          />
-          {quickFilter && (
-            <button
-              type="button"
-              aria-label="Limpar filtro"
-              onClick={() => setQuickFilter("")}
-            >
-              <X size={15} />
-            </button>
+        <div className={styles.filterTools}>
+          <div className={styles.inlineSearch}>
+            <Search size={16} aria-hidden="true" />
+            <Input
+              type="search"
+              value={quickFilter}
+              onChange={(event) => setQuickFilter(event.target.value)}
+              placeholder="Filtrar placa, modelo ou cliente..."
+              aria-label="Filtrar veículos exibidos"
+            />
+            {quickFilter && (
+              <button
+                type="button"
+                aria-label="Limpar filtro"
+                onClick={() => setQuickFilter("")}
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+          {rows !== null && !error && (
+            <span className={styles.filterMeta}>
+              <strong>{filteredRows.length}</strong>{" "}
+              {filteredRows.length === 1 ? "veículo" : "veículos"}
+              {!cleanQuery && rows.length > pageSize ? "+" : ""}
+            </span>
           )}
         </div>
       </div>
 
       {error ? (
-        <div className={styles.errorBox} role="alert">
-          <p>{error}</p>
+        <div role="alert" className={styles.errorBox}>
+          <span>{error}</span>
           <Button
-            variant="outline"
             size="sm"
+            variant="outline"
             onClick={() => {
               setError("");
               setAttempt((n) => n + 1);
             }}
           >
+            <RefreshCw size={14} />
             Tentar novamente
           </Button>
         </div>
       ) : rows === null ? (
         <div
-          className={styles.skeletonGrid}
-          role="status"
+          className={styles.loadingGrid}
+          aria-busy="true"
           aria-label="Carregando veículos"
         >
-          {[0, 1, 2, 3].map((idx) => (
-            <div key={idx} className={styles.skeletonCard} />
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className={styles.loadingSkeleton} />
           ))}
         </div>
-      ) : (
-        <>
-          {filteredRows.length === 0 && (
-            <div className={styles.empty}>
-              <CarFront size={28} />
-              <h3>
-                {cleanQuery
-                  ? "Nenhum veículo encontrado nesta página"
-                  : filter === "todos" && page === 0
-                    ? "Nenhum veículo cadastrado"
-                    : "Nenhum veículo neste filtro"}
-              </h3>
-              <p>
-                {cleanQuery
-                  ? "Você pode buscar no cadastro completo pela placa, nome ou telefone."
-                  : filter === "todos" && page === 0
-                    ? "Cadastre o primeiro veículo para começar o histórico técnico da oficina."
-                    : "Troque o filtro acima ou navegue para outra página."}
-              </p>
-              <div className={styles.emptyActions}>
-                {cleanQuery && onGoSearch && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onGoSearch(quickFilter.trim())}
-                  >
-                    <Search /> Buscar em todo cadastro
-                  </Button>
-                )}
-                {!cleanQuery && filter === "todos" && page === 0 && onNewVehicle && (
-                  <Button size="sm" onClick={onNewVehicle}>
-                    <Plus /> Cadastrar veículo
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {filteredRows.length > 0 && (
-            <div className={styles.directory}>
-              {filteredRows.map((v) => {
-                const hasActiveWarranty = Boolean(
-                  v.validade && v.validade >= today,
-                );
-                return (
-                  <article key={v.id} className={styles.directoryRow}>
-                    <div className={styles.cardTop}>
-                      <div className={styles.cardIdentity}>
-                        <span className={styles.plateBadge}>{v.placa}</span>
-                        <span className={styles.status} data-status={v.status}>
-                          {v.status ? OS_STATUS[v.status] : "Sem entrada"}
-                        </span>
-                      </div>
-                      <AdminActionMenu
-                        label={`Mais ações para ${v.modelo} ${v.placa}`}
-                        variant="ghost"
-                        disabled={busy}
-                        items={[
-                          {
-                            id: "edit",
-                            label: "Editar cadastro / placa",
-                            icon: Pencil,
-                            onSelect: () => open(v.id, "edit"),
-                          },
-                          {
-                            id: "delete",
-                            label: "Excluir veículo",
-                            icon: Trash2,
-                            destructive: true,
-                            separatorBefore: true,
-                            onSelect: () => open(v.id, "delete"),
-                          },
-                        ]}
-                      />
-                    </div>
-
-                    <div className={styles.cardMain}>
-                      <h3>{v.modelo}</h3>
-                      {v.cliente && (
-                        <p className={styles.cardClient}>
-                          <UserRound size={14} aria-hidden="true" />
-                          <span>{v.cliente}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    <div className={styles.cardMeta}>
-                      {v.data ? (
-                        <p className={styles.hint}>
-                          Entrada {displayDate(v.data)}
-                          {v.saida_em && ` · Saída ${displayDate(v.saida_em)}`} ·{" "}
-                          {v.quantidade}{" "}
-                          {v.quantidade === 1 ? "visita" : "visitas"}
-                        </p>
-                      ) : (
-                        <p className={styles.hint}>
-                          Cadastro pronto para a primeira entrada
-                        </p>
-                      )}
-                      {v.servicos && (
-                        <p className={styles.cardServices} title={v.servicos}>
-                          {v.servicos}
-                        </p>
-                      )}
-                    </div>
-
-                    {(v.retorno_garantia || hasActiveWarranty) && (
-                      <div className={styles.cardBadges}>
-                        {v.retorno_garantia && (
-                          <span className={styles.warrantyReturnPill}>
-                            Retorno em garantia · {v.retorno_garantia}
-                          </span>
-                        )}
-                        {hasActiveWarranty && v.validade && (
-                          <span className={styles.warrantyPill}>
-                            <ShieldCheck size={13} aria-hidden="true" />
-                            Garantia até {displayDate(v.validade)}
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    <div className={styles.directoryActions}>
-                      <Button
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => open(v.id)}
-                      >
-                        Ver histórico
-                      </Button>
-                      {(!v.status || v.status === "entregue") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => open(v.id, "visit")}
-                        >
-                          {v.status ? "Novo retorno" : "Registrar entrada"}
-                        </Button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-
-          {(page > 0 || rows.length > pageSize) && (
-            <nav
-              aria-label="Páginas de veículos"
-              className={styles.pager}
-            >
+      ) : filteredRows.length === 0 ? (
+        <div className={styles.empty}>
+          <CarFront size={28} />
+          <h3>
+            {cleanQuery
+              ? "Nenhum veículo encontrado nesta página"
+              : filter === "todos" && page === 0
+                ? "Nenhum veículo cadastrado"
+                : "Nenhum veículo neste filtro"}
+          </h3>
+          <p>
+            {cleanQuery
+              ? "Você pode buscar no cadastro completo pela placa, nome ou telefone."
+              : filter === "todos" && page === 0
+                ? "Cadastre o primeiro veículo para começar o histórico técnico da oficina."
+                : "Troque o filtro acima ou navegue para outra página."}
+          </p>
+          <div className={styles.emptyActions}>
+            {cleanQuery && onGoSearch && (
               <Button
                 variant="outline"
                 size="sm"
+                onClick={() => onGoSearch(quickFilter.trim())}
+              >
+                <Search size={15} /> Buscar em todo cadastro
+              </Button>
+            )}
+            {!cleanQuery && filter === "todos" && page === 0 && onNewVehicle && (
+              <Button size="sm" onClick={onNewVehicle}>
+                <Plus size={15} /> Cadastrar veículo
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className={styles.directory}>
+            {filteredRows.map((v) => {
+              const hasActiveWarranty = Boolean(
+                v.validade && v.validade >= today,
+              );
+              return (
+                <article
+                  key={v.id}
+                  className={styles.directoryRow}
+                  data-status={v.status ?? undefined}
+                >
+                  <div className={styles.cardTop}>
+                    <div className={styles.cardIdentity}>
+                      <span className={styles.plateBadge}>{v.placa}</span>
+                      <span className={styles.status} data-status={v.status}>
+                        {v.status ? OS_STATUS[v.status] : "Sem entrada"}
+                      </span>
+                    </div>
+                    <AdminActionMenu
+                      label={`Mais ações para ${v.modelo} ${v.placa}`}
+                      variant="ghost"
+                      disabled={busy}
+                      items={[
+                        {
+                          id: "edit",
+                          label: "Editar cadastro / placa",
+                          icon: Pencil,
+                          onSelect: () => open(v.id, "edit"),
+                        },
+                        {
+                          id: "delete",
+                          label: "Excluir veículo",
+                          icon: Trash2,
+                          destructive: true,
+                          separatorBefore: true,
+                          onSelect: () => open(v.id, "delete"),
+                        },
+                      ]}
+                    />
+                  </div>
+
+                  <h3>{v.modelo}</h3>
+
+                  {(v.cliente || v.data) && (
+                    <div className={styles.cardClientRow}>
+                      {v.cliente && (
+                        <span>
+                          <User size={13} aria-hidden="true" />
+                          <strong>{v.cliente}</strong>
+                        </span>
+                      )}
+                      {v.data && (
+                        <span>
+                          <Calendar size={12} aria-hidden="true" />
+                          Entrada {displayDate(v.data)}
+                          {v.saida_em && " · Saída " + displayDate(v.saida_em)}
+                          {" · "}
+                          {v.quantidade}{" "}
+                          {v.quantidade === 1 ? "visita" : "visitas"}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {v.servicos && (
+                    <p className={styles.cardServices} title={v.servicos}>
+                      {v.servicos}
+                    </p>
+                  )}
+
+                  {(v.retorno_garantia || hasActiveWarranty) && (
+                    <div className={styles.cardBadgesRow}>
+                      {v.retorno_garantia && (
+                        <span className={styles.warrantyReturnPill}>
+                          <ShieldCheck size={12} aria-hidden="true" />
+                          Retorno em garantia · {v.retorno_garantia}
+                        </span>
+                      )}
+                      {hasActiveWarranty && v.validade && (
+                        <span className={styles.warrantyPill}>
+                          <ShieldCheck size={12} aria-hidden="true" />
+                          Garantia até {displayDate(v.validade)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className={styles.directoryActions}>
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => open(v.id)}
+                    >
+                      Ver histórico
+                    </Button>
+                    {(!v.status || v.status === "entregue") && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => open(v.id, "visit")}
+                      >
+                        {v.status ? "Novo retorno" : "Registrar entrada"}
+                      </Button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {(page > 0 || rows.length > pageSize) && (
+            <nav aria-label="Páginas de veículos" className={styles.pagerBar}>
+              <Button
+                size="sm"
+                variant="outline"
                 disabled={page === 0}
                 onClick={() => navigate({ filter, page: page - 1 })}
               >
+                <ChevronLeft size={16} />
                 Anterior
               </Button>
               <span>Página {page + 1}</span>
               <Button
-                variant="outline"
                 size="sm"
+                variant="outline"
                 disabled={rows.length <= pageSize}
                 onClick={() => navigate({ filter, page: page + 1 })}
               >
                 Próxima
+                <ChevronRight size={16} />
               </Button>
             </nav>
           )}

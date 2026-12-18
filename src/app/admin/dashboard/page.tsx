@@ -2,7 +2,7 @@
 
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ADMIN_NAV } from "@/components/admin/admin-nav";
+import { ADMIN_NAV, adminTabHref } from "@/components/admin/admin-nav";
 import { useDB, getListaEspera } from "@/lib/store";
 import { AdminNavShell } from "@/components/admin/admin-nav-shell";
 import type { AdminTab } from "@/components/admin/admin-nav";
@@ -21,7 +21,7 @@ function DashboardContent() {
   const params = useSearchParams();
   const tab: AdminTab = ADMIN_NAV.find(item => item.id === params.get("secao"))?.id ?? "visao";
   function setTab(next: AdminTab) {
-    router.push(next === "recepcao" ? "/admin/dashboard/recepcao" : "/admin/dashboard?secao=" + next, { scroll: false });
+    router.push(adminTabHref(next), { scroll: false });
   }
   const { agendamentos } = useDB();
 

@@ -10,32 +10,39 @@ type Confirmation = {
   confirmLabel?: string;
   destructive?: boolean;
 };
+
 export function useAdminConfirm() {
   const [request, setRequest] = useState<Confirmation | null>(null);
+  const [open, setOpen] = useState(false);
   const resolver = useRef<((confirmed: boolean) => void) | null>(null);
+
   useEffect(
     () => () => {
       resolver.current?.(false);
     },
     [],
   );
+
   const confirm = useCallback(
     (options: Confirmation) =>
       new Promise<boolean>((resolve) => {
         resolver.current?.(false);
         resolver.current = resolve;
         setRequest(options);
+        setOpen(true);
       }),
     [],
   );
+
   function finish(value: boolean) {
     resolver.current?.(value);
     resolver.current = null;
-    setRequest(null);
+    setOpen(false);
   }
+
   const confirmationDialog = request && (
     <DocumentoModal
-      open
+      open={open}
       onClose={() => finish(false)}
       eyebrow="Confirme a ação"
       title={request.title}
@@ -66,5 +73,6 @@ export function useAdminConfirm() {
       </div>
     </DocumentoModal>
   );
+
   return { confirm, confirmationDialog };
 }

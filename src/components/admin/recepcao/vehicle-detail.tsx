@@ -1,8 +1,13 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent } from "react";
+import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  CalendarPlus,
+  Check,
   Plus,
   Pencil,
   QrCode,
@@ -31,9 +36,23 @@ import { Select } from "@/components/ui/select";
 import { AdminActionMenu } from "@/components/admin/admin-action-menu";
 import { useAdminConfirm } from "@/components/admin/use-admin-confirm";
 import { DocumentoModal } from "../documento-modal";
+import { ProgramacaoFormModal } from "../programacao/programacao-form-modal";
 import { VisitManagementDialog } from "./visit-management";
 import { ReminderEditorModal } from "./reminder-editor-modal";
 import { receptionApi } from "@/lib/recepcao/client";
+import { programacaoApi } from "@/lib/programacao/client";
+import {
+  PROGRAMACAO_STATUS_LABEL,
+  type ProgramacaoInput,
+  type ProgramacaoItem,
+} from "@/lib/programacao/types";
+import {
+  formatShortDayLabel,
+  formatTurnoHorario,
+  todayIso,
+} from "@/lib/programacao/utils";
+import { normalizePlateKey } from "@/lib/programacao/sync-helpers";
+import { syncOsStatusToProgramacao } from "@/lib/programacao/sync";
 import { downloadSticker } from "@/lib/recepcao/media";
 import {
   displayDate,
@@ -60,9 +79,11 @@ import styles from "./recepcao.module.css";
 
 function VisitCard({
   visit,
+  vehiclePlate,
   onChanged,
 }: {
   visit: Visita;
+  vehiclePlate: string;
   onChanged: () => Promise<void>;
 }) {
   const [status, setStatus] = useState(visit.status);
@@ -75,10 +96,18 @@ function VisitCard({
     setBusy(true);
     try {
       await receptionApi.status(visit.id, nextStatus);
+      const synced = await syncOsStatusToProgramacao({
+        osId: visit.id,
+        veiculoId: visit.veiculo_id,
+        placa: vehiclePlate,
+        nextStatus,
+      });
       await onChanged();
       toast.success(
         nextStatus === "entregue"
-          ? "Saída registrada."
+          ? synced
+            ? "Saída registrada e concluída na Programação Semanal."
+            : "Saída registrada."
           : "Situação atualizada.",
       );
     } catch (error) {
@@ -284,13 +313,13 @@ function VisitCard({
           onClose={() => {
             if (!busy) setServiceToDelete(null);
           }}
-          footer={
+          footer={(close) => (
             <>
               <Button
                 variant="outline"
                 data-autofocus
                 disabled={busy}
-                onClick={() => setServiceToDelete(null)}
+                onClick={close}
               >
                 Cancelar
               </Button>
@@ -303,7 +332,7 @@ function VisitCard({
                 {busy ? "Excluindo…" : "Excluir serviço"}
               </Button>
             </>
-          }
+          )}
         >
           <div className={styles.form}>
             <p className={styles.notes}>{serviceToDelete.descricao}</p>
@@ -323,21 +352,28 @@ function VisitCard({
   );
 }
 
+
 export function VehicleDetail({
   vehicle,
+  scheduledItems = [],
   onBack,
   confirmDeletion = false,
   onEdit,
   onVisit,
+  onStartScheduled,
+  onScheduledCreated,
   onService,
   onChanged,
   onDeleted,
 }: {
   vehicle: VeiculoDetalhe;
+  scheduledItems?: ProgramacaoItem[];
   onBack: () => void;
   onEdit: () => void;
   confirmDeletion?: boolean;
   onVisit: (itemId?: string) => void;
+  onStartScheduled?: (item: ProgramacaoItem) => void;
+  onScheduledCreated?: (item: ProgramacaoItem) => void;
   onService: () => void;
   onChanged: () => Promise<void>;
   onDeleted: () => void;
@@ -356,12 +392,51 @@ export function VehicleDetail({
 
   const [section, setSection] = useState<"historico" | "anexos">("historico");
   const [modal, setModal] = useState<
-    "qr" | "privacidade" | "lembrete" | "fotos" | "excluir-veiculo" | null
+    | "qr"
+    | "privacidade"
+    | "lembrete"
+    | "fotos"
+    | "excluir-veiculo"
+    | "agendar-semana"
+    | null
   >(confirmDeletion ? "excluir-veiculo" : null);
   const [editingReminder, setEditingReminder] = useState<Lembrete | undefined>(
     undefined,
   );
   const [stickerReminderId, setStickerReminderId] = useState<string>("");
+  const vehiclePlateKey = normalizePlateKey(vehicle.placa);
+  const vehicleScheduled = scheduledItems.filter(
+    (item) =>
+      item.status !== "cancelado" &&
+      item.status !== "concluido" &&
+      ((item.veiculo_id && item.veiculo_id === vehicle.id) ||
+        (Boolean(vehiclePlateKey) &&
+          normalizePlateKey(item.placa) === vehiclePlateKey)),
+  );
+  const presetKnownVehicle = {
+    id: vehicle.id,
+    placa: vehicle.placa,
+    modelo: vehicle.modelo,
+    marca: vehicle.marca,
+    ano: vehicle.ano,
+    cor: vehicle.cor,
+    cliente_nome: vehicle.cliente?.anonimizado_em
+      ? null
+      : (vehicle.cliente?.nome ?? null),
+    telefone: vehicle.cliente?.anonimizado_em
+      ? null
+      : (vehicle.cliente?.telefone ?? null),
+  };
+  async function handleScheduleFromDetail(input: ProgramacaoInput) {
+    const created = await programacaoApi.create({
+      ...input,
+      veiculo_id: vehicle.id,
+    });
+    onScheduledCreated?.(created);
+    toast.success(
+      `${vehicle.modelo} agendado para ${formatShortDayLabel(created.data_prevista)} na Programação Semanal!`,
+    );
+  }
   const [kind, setKind] = useState<Anexo["tipo"]>("documento");
   const [busy, setBusy] = useState(false);
   const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
@@ -639,6 +714,13 @@ export function VehicleDetail({
               disabled={busy}
               items={[
                 {
+                  id: "schedule-week",
+                  label: "Agendar na semana",
+                  hint: "Programação Semanal",
+                  icon: CalendarPlus,
+                  onSelect: () => setModal("agendar-semana"),
+                },
+                {
                   id: "edit",
                   label: "Editar cadastro / placa",
                   hint: "Dados do carro e proprietário",
@@ -722,7 +804,6 @@ export function VehicleDetail({
             </strong>
           </div>
         </div>
-
         {lastServiceVisit && (
           <div className={styles.serviceSummary}>
             <Wrench size={19} aria-hidden="true" />
@@ -747,6 +828,47 @@ export function VehicleDetail({
             {vehicle.placas.map((item) => item.placa).join(", ")}
           </p>
         )}
+        {vehicleScheduled.length > 0 && (
+          <div className={styles.scheduledVehicleBox}>
+            <div className={styles.scheduledVehicleHeader}>
+              <CalendarDays size={16} />
+              <span>Programação Semanal</span>
+            </div>
+            <div className={styles.scheduledVehicleList}>
+              {vehicleScheduled.map((item) => (
+                <div key={item.id} className={styles.scheduledVehicleRow}>
+                  <div className={styles.scheduledVehicleInfo}>
+                    <strong>
+                      {formatShortDayLabel(item.data_prevista)} ·{" "}
+                      {formatTurnoHorario(item.turno, item.horario)} ·{" "}
+                      {PROGRAMACAO_STATUS_LABEL[item.status]}
+                    </strong>
+                    <p>{item.servico}</p>
+                  </div>
+                  <div className={styles.scheduledVehicleActions}>
+                    {!active &&
+                      (item.status === "agendado" ||
+                        item.status === "confirmado") &&
+                      onStartScheduled && (
+                        <Button
+                          size="sm"
+                          onClick={() => onStartScheduled(item)}
+                        >
+                          <Check size={14} /> Dar entrada
+                        </Button>
+                      )}
+                    <Link
+                      href={`/admin/dashboard/programacao?semana=${item.data_prevista}`}
+                      className={styles.scheduledWeekLink}
+                    >
+                      Ver semana <ArrowRight size={13} />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {active && (
@@ -755,6 +877,7 @@ export function VehicleDetail({
           <VisitCard
             key={active.id + active.status}
             visit={active}
+            vehiclePlate={vehicle.placa}
             onChanged={onChanged}
           />
         </section>
@@ -986,7 +1109,7 @@ export function VehicleDetail({
       </div>
 
       {section === "historico" && (
-        <div className={styles.timeline}>
+        <div key="sec-historico" className={`${styles.timeline} ${styles.tabEnter}`}>
           {legacyCount > 0 && (
             <div className={styles.item}>
               <strong>Há {legacyCount} registro(s) na fila anterior.</strong>
@@ -1039,6 +1162,7 @@ export function VehicleDetail({
                   <VisitCard
                     key={visit.id + visit.status}
                     visit={visit}
+                    vehiclePlate={vehicle.placa}
                     onChanged={onChanged}
                   />
                 ))
@@ -1060,7 +1184,10 @@ export function VehicleDetail({
       )}
 
       {section === "anexos" && (
-        <section className={styles.panel}>
+        <section
+          key="sec-anexos"
+          className={`${styles.panel} ${styles.tabEnter}`}
+        >
           <div>
             <h3>Fotos do carro, documentos e chassi</h3>
             <p className={styles.hint}>
@@ -1148,15 +1275,15 @@ export function VehicleDetail({
           onClose={() => {
             if (!busy) setModal(null);
           }}
-          footer={
+          footer={(close) => (
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => setModal(null)}
+              onClick={close}
             >
               Concluir
             </Button>
-          }
+          )}
         >
           <div className={styles.form}>
             <p className={styles.hint}>
@@ -1334,13 +1461,13 @@ export function VehicleDetail({
           onClose={() => {
             if (!busy) setModal(null);
           }}
-          footer={
+          footer={(close) => (
             <>
               <Button
                 variant="outline"
                 data-autofocus
                 disabled={busy}
-                onClick={() => setModal(null)}
+                onClick={close}
               >
                 Cancelar
               </Button>
@@ -1353,7 +1480,7 @@ export function VehicleDetail({
                 {busy ? "Excluindo…" : "Excluir veículo"}
               </Button>
             </>
-          }
+          )}
         >
           <div className={styles.form}>
             <p className={styles.hint}>
@@ -1385,12 +1512,12 @@ export function VehicleDetail({
           }}
           title="Anonimizar cliente"
           description="Essa ação remove os dados pessoais deste cliente em todos os veículos vinculados."
-          footer={
+          footer={(close) => (
             <>
               <Button
                 variant="outline"
                 disabled={busy}
-                onClick={() => setModal(null)}
+                onClick={close}
               >
                 Cancelar
               </Button>
@@ -1403,7 +1530,7 @@ export function VehicleDetail({
                 anonimização
               </Button>
             </>
-          }
+          )}
         >
           <p className={styles.hint}>
             Nome, telefone, autorização de contato, observações das visitas e
@@ -1413,7 +1540,15 @@ export function VehicleDetail({
           </p>
         </DocumentoModal>
       )}
-
+      {modal === "agendar-semana" && (
+        <ProgramacaoFormModal
+          open
+          initialDate={todayIso()}
+          presetVehicle={presetKnownVehicle}
+          onClose={() => setModal(null)}
+          onSave={handleScheduleFromDetail}
+        />
+      )}
       {preview && (
         <DocumentoModal
           eyebrow="Recepção da oficina"

@@ -4,8 +4,16 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  lockBodyScroll,
+  prefersReducedMotion,
+  safeCloseDialog,
+  safeShowModal,
+} from "@/lib/modal-lock";
 import { KeyboardDismiss } from "@/components/ui/keyboard-dismiss";
 import { useAdminTheme } from "@/components/admin/admin-theme";
+
+const DIALOG_EXIT_MS = 180;
 
 interface DialogProps {
   open: boolean;
@@ -29,25 +37,50 @@ function Dialog({ open, onOpenChange, children }: DialogProps) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const title = React.useId();
   const description = React.useId();
+  const [prevOpen, setPrevOpen] = React.useState(open);
+  const [rendered, setRendered] = React.useState(open);
+  const [closing, setClosing] = React.useState(false);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+    } else if (rendered) {
+      setClosing(true);
+    }
+  }
+
+  React.useEffect(() => {
+    if (!open && rendered && closing) {
+      const delay = prefersReducedMotion() ? 0 : DIALOG_EXIT_MS;
+      const timer = window.setTimeout(() => {
+        safeCloseDialog(ref.current);
+        setRendered(false);
+        setClosing(false);
+      }, delay);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open, rendered, closing]);
 
   React.useEffect(() => {
     const dialog = ref.current;
-    if (!mounted || !open || !dialog) return;
-    const overflow = document.body.style.overflow;
-    dialog.showModal();
-    document.body.style.overflow = "hidden";
+    if (!mounted || !rendered || !dialog) return;
+    const unlock = lockBodyScroll();
+    safeShowModal(dialog);
     return () => {
-      dialog.close();
-      document.body.style.overflow = overflow;
+      safeCloseDialog(dialog);
+      unlock();
     };
-  }, [mounted, open]);
+  }, [mounted, rendered]);
 
-  if (!mounted) return null;
+  if (!mounted || !rendered) return null;
 
   return createPortal(
     <DialogLabels.Provider value={{ title, description }}>
       <dialog
         ref={ref}
+        data-closing={closing ? "true" : undefined}
         className="ui-dialog admin-theme"
         data-admin-theme={theme}
         aria-labelledby={title}
@@ -57,15 +90,9 @@ function Dialog({ open, onOpenChange, children }: DialogProps) {
           onOpenChange(false);
         }}
         onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < rect.left ||
-            event.clientX > rect.right ||
-            event.clientY < rect.top ||
-            event.clientY > rect.bottom
-          )
+          if (event.target === event.currentTarget) {
             onOpenChange(false);
+          }
         }}
       >
         {children}

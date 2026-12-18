@@ -9,22 +9,28 @@ export function HeroStats() {
 
   if (loading) {
     return (
-      <div className="mx-auto mt-16 grid w-full max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
+      <div className="ws-cluster" aria-busy="true">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-14 animate-pulse rounded-lg bg-card/60" />
+          <div
+            key={i}
+            className="h-24 animate-pulse rounded-[14px] border border-white/[0.07] bg-white/[0.03]"
+          />
         ))}
       </div>
     );
   }
 
+  if (stats.length === 0) return null;
+
   return (
-    <div className="mx-auto mt-16 grid w-full max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
-      {stats.map((stat) => (
-        <div key={stat.id} className="text-center">
-          <p className="text-2xl font-extrabold text-foreground sm:text-3xl">
-            {stat.valor}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{stat.rotulo}</p>
+    <div className="ws-cluster">
+      {stats.map((stat, index) => (
+        <div key={stat.id} className="ws-cluster-cell">
+          <span className="ws-cluster-index" aria-hidden="true">
+            {String(index + 1).padStart(2, "0")}
+          </span>
+          <p className="workshop-cluster-value">{stat.valor}</p>
+          <p className="ws-cluster-label">{stat.rotulo}</p>
         </div>
       ))}
     </div>

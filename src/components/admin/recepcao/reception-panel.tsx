@@ -1,15 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
   CarFront,
   Plus,
+  ArrowRight,
   ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   Loader2,
   Droplets,
+  User,
   X,
 } from "lucide-react";
 import { useDB } from "@/lib/store";
@@ -17,6 +23,20 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { receptionApi } from "@/lib/recepcao/client";
+import { programacaoApi } from "@/lib/programacao/client";
+import {
+  PROGRAMACAO_STATUS_LABEL,
+  type ProgramacaoItem,
+} from "@/lib/programacao/types";
+import {
+  formatShortDayLabel,
+  formatStoredPlaca,
+  formatTurnoHorario,
+  todayIso,
+} from "@/lib/programacao/utils";
+import { filterUpcomingScheduledArrivals } from "@/lib/programacao/sync-helpers";
+import { syncVehicleEditToProgramacao } from "@/lib/programacao/sync";
+import { prefersReducedMotion } from "@/lib/modal-lock";
 import {
   displayDate,
   kmLabel,
@@ -75,12 +95,50 @@ export function ReceptionPanel({
     "new" | "edit" | "visit" | "service" | null
   >(null);
   const [view, setView] = useState<ReceptionView>(initialView);
+  const [leavingDetail, setLeavingDetail] = useState(false);
+  const [returnedFromDetail, setReturnedFromDetail] = useState(false);
+  const [scheduledItems, setScheduledItems] = useState<ProgramacaoItem[]>([]);
+  const [scheduledExpanded, setScheduledExpanded] = useState(false);
+  const [pendingScheduled, setPendingScheduled] =
+    useState<ProgramacaoItem | null>(null);
+  const [checkingInId, setCheckingInId] = useState<string | null>(null);
+  const [today] = useState(() => todayIso());
   const sequence = useRef(0);
   const openingSequence = useRef(0);
   const lastSignal = useRef(openNewSignal);
+  const backTimer = useRef<number | null>(null);
+
+  const loadScheduled = useCallback(async () => {
+    try {
+      const data = await programacaoApi.listAll();
+      setScheduledItems(data);
+    } catch {
+      // Silencioso caso a tabela de programação ainda não esteja instalada.
+    }
+  }, []);
 
   useEffect(() => {
+    let active = true;
     void receptionApi.cleanupDeletedVehicleFiles().catch(() => {});
+    const refreshScheduled = () => {
+      void programacaoApi
+        .listAll()
+        .then((data) => {
+          if (active) setScheduledItems(data);
+        })
+        .catch(() => {});
+    };
+    refreshScheduled();
+    const unsubscribe = programacaoApi.subscribe(() => {
+      refreshScheduled();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      if (backTimer.current !== null) {
+        window.clearTimeout(backTimer.current);
+      }
+    };
   }, []);
 
   // Load initial urgent oil/maintenance reminders badge count quietly
@@ -90,9 +148,9 @@ export function ReceptionPanel({
       .panel()
       .then((panel) => {
         if (!active) return;
-        const today = workshopDay();
+        const todayWorkshop = workshopDay();
         const urgent = panel.lembretes.filter((item) => {
-          const state = reminderSummary(item, item.ultimo_km, today).state;
+          const state = reminderSummary(item, item.ultimo_km, todayWorkshop).state;
           return state === "vencido" || state === "proximo";
         }).length;
         setUrgentReminders(urgent);
@@ -107,11 +165,20 @@ export function ReceptionPanel({
     if (openNewSignal > lastSignal.current) {
       lastSignal.current = openNewSignal;
       setSelected(null);
+      setPendingScheduled(null);
       setLegacySeed(undefined);
       setEditor("new");
     }
   }, [openNewSignal]);
 
+  const upcomingArrivals = useMemo(
+    () => filterUpcomingScheduledArrivals(scheduledItems, today),
+    [scheduledItems, today],
+  );
+  const todayArrivalsCount = useMemo(
+    () => upcomingArrivals.filter((item) => item.data_prevista === today).length,
+    [upcomingArrivals, today],
+  );
   useEffect(() => {
     if (!initialVehicleId) return;
     let mounted = true;
@@ -192,6 +259,8 @@ export function ReceptionPanel({
           return;
         }
         setSelected(data);
+        setLeavingDetail(false);
+        setReturnedFromDetail(false);
         setConfirmDeletion(action === "delete");
         setWarrantyItem("");
         if (action === "visit") {
@@ -232,38 +301,162 @@ export function ReceptionPanel({
   }
 
   async function savedVehicle(id: string, registerService = false) {
-    await refresh(id);
+    const previousPlate =
+      editor === "edit" ? (quickEdit ?? selected)?.placa : undefined;
+    const updated = await receptionApi.detail(id);
+    setSelected(updated);
+    setResults(
+      (current) =>
+        current?.map((result) =>
+          result.id === updated.id
+            ? {
+                ...result,
+                ...updated,
+                ultima_visita: updated.visitas[0] ?? null,
+              }
+            : result,
+        ) ?? null,
+    );
+    if (editor === "edit") {
+      void syncVehicleEditToProgramacao(updated, previousPlate).then(() =>
+        loadScheduled(),
+      );
+    }
     setWarrantyItem("");
     setEditor(registerService ? "visit" : null);
+    if (!registerService) setPendingScheduled(null);
     toast.success("Cadastro salvo.");
   }
-
-  async function savedQuickEdit() {
+  async function savedQuickEdit(id: string) {
+    const previousPlate = quickEdit?.placa;
     setEditor(null);
     setQuickEdit(null);
     setDirectoryVersion((version) => version + 1);
     setRemindersVersion((version) => version + 1);
+    void receptionApi
+      .detail(id)
+      .then((updated) => syncVehicleEditToProgramacao(updated, previousPlate))
+      .then(() => loadScheduled())
+      .catch(() => {});
     toast.success("Cadastro salvo.");
   }
 
-  async function savedVisit() {
+  async function savedVisit(syncAction?: "linked" | "created" | "skipped") {
     await refresh();
+    await loadScheduled();
     setEditor(null);
-    toast.success(
-      editor === "service"
-        ? "Serviço realizado salvo no histórico."
-        : "Visita registrada no histórico.",
-    );
+    setPendingScheduled(null);
+    setDirectoryVersion((version) => version + 1);
+    if (editor === "service") {
+      toast.success("Serviço realizado salvo no histórico.");
+    } else if (syncAction === "linked") {
+      toast.success(
+        "Entrada salva e agendamento atualizado na Programação Semanal!",
+      );
+    } else if (syncAction === "created") {
+      toast.success(
+        "Entrada salva e sincronizada com a Programação Semanal!",
+      );
+    } else {
+      toast.success("Visita registrada no histórico.");
+    }
+  }
+  async function startFromScheduled(item: ProgramacaoItem) {
+    if (checkingInId) return;
+    setCheckingInId(item.id);
+    try {
+      let existing: VeiculoDetalhe | null = null;
+      if (item.veiculo_id) {
+        try {
+          existing = await receptionApi.detail(item.veiculo_id);
+        } catch {
+          existing = null;
+        }
+      }
+      const cleanPlate = normalizePlate(item.placa ?? "");
+      if (!existing && validPlate(cleanPlate)) {
+        try {
+          const found = await receptionApi.search(cleanPlate, "placa");
+          const exact = found.find(
+            (r) =>
+              r.correspondencia === "exata" || r.correspondencia === "anterior",
+          );
+          if (exact) {
+            existing = await receptionApi.detail(exact.id);
+          }
+        } catch {
+          existing = null;
+        }
+      }
+
+      if (existing) {
+        setSelected(existing);
+        setLeavingDetail(false);
+        setReturnedFromDetail(false);
+        setConfirmDeletion(false);
+        setWarrantyItem("");
+        const openOs = existing.visitas.find((v) => v.status !== "entregue");
+        if (openOs) {
+          await programacaoApi.patch(item.id, {
+            status: "na_oficina",
+            veiculo_id: existing.id,
+            os_id: openOs.id,
+            placa: existing.placa,
+          });
+          await loadScheduled();
+          toast.info(
+            "Este veículo já tem uma OS aberta — agendamento vinculado como Na oficina.",
+          );
+        } else {
+          setPendingScheduled(item);
+          setEditor("visit");
+        }
+      } else {
+        setPendingScheduled(item);
+        setLegacySeed({
+          placa: cleanPlate,
+          modelo: item.veiculo.slice(0, 160),
+          nome: item.cliente_nome.slice(0, 200),
+          telefone: item.telefone ?? "",
+        });
+        setEditor("new");
+      }
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível preparar a entrada do agendamento.",
+      );
+    } finally {
+      setCheckingInId(null);
+    }
   }
 
   function backToSearch() {
     setConfirmDeletion(false);
     setEditor(null);
-    setSelected(null);
-    setDirectoryVersion((version) => version + 1);
-    setRemindersVersion((version) => version + 1);
-    if (initialVehicleId)
-      router.replace("/admin/dashboard/recepcao", { scroll: false });
+    if (!selected || prefersReducedMotion()) {
+      setLeavingDetail(false);
+      setSelected(null);
+      setReturnedFromDetail(true);
+      setDirectoryVersion((version) => version + 1);
+      setRemindersVersion((version) => version + 1);
+      if (initialVehicleId)
+        router.replace("/admin/dashboard/recepcao", { scroll: false });
+      return;
+    }
+    setLeavingDetail(true);
+    if (backTimer.current !== null) window.clearTimeout(backTimer.current);
+    backTimer.current = window.setTimeout(() => {
+      backTimer.current = null;
+      setLeavingDetail(false);
+      setSelected(null);
+      setReturnedFromDetail(true);
+      setDirectoryVersion((version) => version + 1);
+      setRemindersVersion((version) => version + 1);
+      if (initialVehicleId)
+        router.replace("/admin/dashboard/recepcao", { scroll: false });
+    }, 120);
   }
 
   function vehicleDeleted(id: string) {
@@ -287,92 +480,267 @@ export function ReceptionPanel({
   return (
     <div className={styles.root}>
       {selected ? (
-        <VehicleDetail
-          vehicle={selected}
-          onEdit={() => setEditor("edit")}
-          confirmDeletion={confirmDeletion}
-          onVisit={(itemId) => {
-            setWarrantyItem(itemId ?? "");
-            setEditor("visit");
-          }}
-          onService={() => setEditor("service")}
-          onChanged={refresh}
-          onBack={backToSearch}
-          onDeleted={() => vehicleDeleted(selected.id)}
-        />
+        <div
+          key={`detail-${selected.id}`}
+          className={styles.viewForward}
+          data-leaving={leavingDetail ? "true" : undefined}
+        >
+          <VehicleDetail
+            vehicle={selected}
+            scheduledItems={scheduledItems}
+            onEdit={() => setEditor("edit")}
+            confirmDeletion={confirmDeletion}
+            onVisit={(itemId) => {
+              setPendingScheduled(null);
+              setWarrantyItem(itemId ?? "");
+              setEditor("visit");
+            }}
+            onStartScheduled={(item) => {
+              setPendingScheduled(item);
+              setWarrantyItem("");
+              setEditor("visit");
+            }}
+            onScheduledCreated={(created) => {
+              setScheduledItems((prev) => [...prev, created]);
+            }}
+            onService={() => setEditor("service")}
+            onChanged={async () => {
+              await refresh();
+              await loadScheduled();
+            }}
+            onBack={backToSearch}
+            onDeleted={() => {
+              void loadScheduled();
+              vehicleDeleted(selected.id);
+            }}
+          />
+        </div>
       ) : (
-        <>
-          <div className={styles.toolbar}>
-            <div
-              className={styles.tabs}
-              role="group"
-              aria-label="Áreas da recepção"
-            >
-              <button
-                type="button"
-                aria-pressed={view === "veiculos"}
-                onClick={() => setView("veiculos")}
-              >
-                <CarFront size={16} aria-hidden="true" />
-                Veículos
-              </button>
-              <button
-                type="button"
-                aria-pressed={view === "lembretes"}
-                onClick={() => setView("lembretes")}
-              >
-                <Droplets size={16} aria-hidden="true" />
-                Trocas e lembretes
-                {urgentReminders > 0 && (
-                  <span className={styles.urgentBadge}>{urgentReminders}</span>
+        <div
+          className={
+            returnedFromDetail
+              ? `${styles.viewWrapper} ${styles.viewBack}`
+              : styles.viewWrapper
+          }
+        >
+          <section className={styles.toolbar} aria-label="Navegação da recepção">
+            <div className={styles.toolbarIdentity}>
+              <span className={styles.vehicleIcon} aria-hidden="true">
+                {view === "lembretes" ? (
+                  <Droplets size={20} />
+                ) : view === "busca" ? (
+                  <Search size={20} />
+                ) : (
+                  <CarFront size={20} />
                 )}
-              </button>
-              <button
-                type="button"
-                aria-pressed={view === "busca"}
-                onClick={() => setView("busca")}
-              >
-                <Search size={16} aria-hidden="true" />
-                Buscar / QR
-              </button>
+              </span>
+              <div className={styles.toolbarTitleGroup}>
+                <span className={styles.toolbarKicker}>
+                  Controle da oficina
+                </span>
+                <h2>
+                  {view === "veiculos"
+                    ? "Veículos cadastrados"
+                    : view === "lembretes"
+                      ? "Trocas e lembretes"
+                      : "Buscar cadastro ou QR"}
+                </h2>
+              </div>
             </div>
-            <Button
-              onClick={() => {
-                setLegacySeed(undefined);
-                setEditor("new");
-              }}
+            <div className={styles.toolbarControls}>
+              <div
+                className={styles.tabs}
+                role="group"
+                aria-label="Áreas da recepção"
+              >
+                <button
+                  type="button"
+                  aria-pressed={view === "veiculos"}
+                  onClick={() => setView("veiculos")}
+                >
+                  <CarFront size={15} aria-hidden="true" />
+                  Veículos
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "lembretes"}
+                  onClick={() => setView("lembretes")}
+                >
+                  <Droplets size={15} aria-hidden="true" />
+                  Trocas e lembretes
+                  {urgentReminders > 0 && (
+                    <span className={styles.urgentBadge}>
+                      {urgentReminders}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "busca"}
+                  onClick={() => setView("busca")}
+                >
+                  <Search size={15} aria-hidden="true" />
+                  Buscar / QR
+                </button>
+              </div>
+              <Button
+                className={styles.primaryCta}
+                onClick={() => {
+                  setPendingScheduled(null);
+                  setLegacySeed(undefined);
+                  setEditor("new");
+                }}
+              >
+                <Plus size={17} /> Novo veículo
+              </Button>
+            </div>
+          </section>
+          {view === "veiculos" && upcomingArrivals.length > 0 && (
+            <section
+              className={styles.scheduledBanner}
+              aria-label="Previstos na Programação Semanal"
             >
-              <Plus /> Novo veículo
-            </Button>
-          </div>
-
+              <div className={styles.scheduledBannerTop}>
+                <div className={styles.scheduledBannerTitle}>
+                  <span className={styles.scheduledIcon} aria-hidden="true">
+                    <CalendarDays size={18} />
+                  </span>
+                  <div>
+                    <span className={styles.scheduledKicker}>
+                      Sincronizado com a Programação Semanal
+                      {todayArrivalsCount > 0
+                        ? ` · ${todayArrivalsCount} para hoje`
+                        : ""}
+                    </span>
+                    <h3>
+                      {upcomingArrivals.length}{" "}
+                      {upcomingArrivals.length === 1
+                        ? "veículo previsto para dar entrada"
+                        : "veículos previstos para dar entrada"}
+                    </h3>
+                  </div>
+                </div>
+                <div className={styles.scheduledBannerActions}>
+                  <Link
+                    href="/admin/dashboard/programacao"
+                    className={styles.scheduledWeekLink}
+                  >
+                    Ver semana <ArrowRight size={14} />
+                  </Link>
+                  {upcomingArrivals.length > 2 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setScheduledExpanded((v) => !v)}
+                    >
+                      {scheduledExpanded ? (
+                        <>
+                          Menos <ChevronUp size={14} />
+                        </>
+                      ) : (
+                        <>
+                          Ver todos ({upcomingArrivals.length}){" "}
+                          <ChevronDown size={14} />
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className={styles.scheduledGrid}>
+                {(scheduledExpanded
+                  ? upcomingArrivals
+                  : upcomingArrivals.slice(0, 2)
+                ).map((item) => {
+                  const isToday = item.data_prevista === today;
+                  const formattedPlaca = formatStoredPlaca(item.placa);
+                  const isBusy = checkingInId === item.id;
+                  return (
+                    <article
+                      key={item.id}
+                      className={styles.scheduledCard}
+                      data-today={isToday}
+                    >
+                      <div className={styles.scheduledCardTop}>
+                        <span
+                          className={styles.scheduledDatePill}
+                          data-today={isToday}
+                        >
+                          {isToday
+                            ? "Hoje"
+                            : formatShortDayLabel(item.data_prevista)}{" "}
+                          · {formatTurnoHorario(item.turno, item.horario)}
+                        </span>
+                        <span className={styles.scheduledStatusPill}>
+                          {PROGRAMACAO_STATUS_LABEL[item.status]}
+                        </span>
+                      </div>
+                      <div className={styles.scheduledVehicleLine}>
+                        <strong>{item.veiculo}</strong>
+                        {formattedPlaca && (
+                          <span className={styles.plateBadge}>
+                            {formattedPlaca}
+                          </span>
+                        )}
+                      </div>
+                      <p className={styles.scheduledClientLine}>
+                        <User size={12} /> {item.cliente_nome}
+                      </p>
+                      <p className={styles.scheduledServiceLine}>
+                        {item.servico}
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={Boolean(checkingInId)}
+                        onClick={() => void startFromScheduled(item)}
+                      >
+                        {isBusy ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <ArrowUpRight size={14} />
+                        )}
+                        Dar entrada
+                      </Button>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           {view === "veiculos" && (
-            <VehicleDirectory
-              key={`${position.filter}-${position.page}-${directoryVersion}`}
-              position={position}
-              navigate={setPosition}
-              open={openVehicle}
-              busy={opening}
-              onGoSearch={jumpToSearch}
-              onNewVehicle={() => {
-                setLegacySeed(undefined);
-                setEditor("new");
-              }}
-            />
+            <div key="tab-veiculos" className={styles.tabEnter}>
+              <VehicleDirectory
+                key={`${position.filter}-${position.page}-${directoryVersion}`}
+                position={position}
+                navigate={setPosition}
+                open={openVehicle}
+                busy={opening}
+                onGoSearch={jumpToSearch}
+                onNewVehicle={() => {
+                  setPendingScheduled(null);
+                  setLegacySeed(undefined);
+                  setEditor("new");
+                }}
+              />
+            </div>
           )}
 
           {view === "lembretes" && (
-            <OilRemindersView
-              key={remindersVersion}
-              onOpenVehicle={(id) => void openVehicle(id)}
-              onEditVehicle={(id) => void openVehicle(id, "edit")}
-              busyOpening={opening}
-              onStatsChange={setUrgentReminders}
-            />
+            <div key="tab-lembretes" className={styles.tabEnter}>
+              <OilRemindersView
+                key={remindersVersion}
+                onOpenVehicle={(id) => void openVehicle(id)}
+                onEditVehicle={(id) => void openVehicle(id, "edit")}
+                busyOpening={opening}
+                onStatsChange={setUrgentReminders}
+              />
+            </div>
           )}
 
           {view === "busca" && (
-            <>
+            <div key="tab-busca" className={styles.tabEnter}>
               <section className={styles.searchPanel}>
                 <div className={styles.searchHeading}>
                   <div className={styles.vehicleIcon}>
@@ -544,69 +912,72 @@ export function ReceptionPanel({
                           : results.length +
                             " veículo(s) encontrado(s). Confira antes de continuar."}
                       </p>
-                      {results.map((vehicle) => (
-                        <article key={vehicle.id} className={styles.result}>
-                          {vehicle.correspondencia === "parecida" &&
-                            mode === "placa" && (
-                              <p className={styles.alertText}>
-                                Você quis dizer {vehicle.placa}?
-                              </p>
-                            )}
-                          {vehicle.correspondencia === "anterior" &&
-                            mode === "placa" && (
-                              <p className={styles.alertText}>
-                                Encontrado pela placa anterior. A placa atual é{" "}
-                                {vehicle.placa}.
-                              </p>
-                            )}
-                          <div className={styles.sectionHeading}>
-                            <div>
-                              <span className={styles.plateBadge}>
-                                {vehicle.placa}
-                              </span>
-                              <h3>
-                                {vehicle.modelo}
-                                {vehicle.cor && " · " + vehicle.cor}
-                              </h3>
+                      <div className={styles.resultsGrid}>
+                        {results.map((vehicle) => (
+                          <article key={vehicle.id} className={styles.result}>
+                            {vehicle.correspondencia === "parecida" &&
+                              mode === "placa" && (
+                                <p className={styles.alertText}>
+                                  Você quis dizer {vehicle.placa}?
+                                </p>
+                              )}
+                            {vehicle.correspondencia === "anterior" &&
+                              mode === "placa" && (
+                                <p className={styles.alertText}>
+                                  Encontrado pela placa anterior. A placa atual
+                                  é {vehicle.placa}.
+                                </p>
+                              )}
+                            <div className={styles.sectionHeading}>
+                              <div>
+                                <span className={styles.plateBadge}>
+                                  {vehicle.placa}
+                                </span>
+                                <h3 className="mt-2">
+                                  {vehicle.modelo}
+                                  {vehicle.cor && " · " + vehicle.cor}
+                                </h3>
+                              </div>
+                              <CarFront size={22} className="text-primary" />
                             </div>
-                            <CarFront size={24} className="text-primary" />
-                          </div>
-                          <p>
-                            {vehicle.cliente?.nome || "Nome não informado"}
-                            {vehicle.cliente?.telefone &&
-                              " · " + vehicle.cliente.telefone}
-                          </p>
-                          <div className={styles.lastVisit}>
-                            <Clock3 size={17} />
-                            <span>
-                              {vehicle.ultima_visita
-                                ? `Última visita em ${displayDate(vehicle.ultima_visita.data)} · ${kmLabel(vehicle.ultima_visita.km)}`
-                                : "Primeiro atendimento no histórico"}
-                              {vehicle.ultima_visita &&
-                                vehicle.ultima_visita.itens.length > 0 && (
-                                  <small>
-                                    {vehicle.ultima_visita.itens
-                                      .map((item) => item.descricao)
-                                      .join(" · ")}
-                                  </small>
-                                )}
-                            </span>
-                          </div>
-                          <Button
-                            disabled={opening}
-                            onClick={() => void openVehicle(vehicle.id)}
-                          >
-                            Abrir veículo <ArrowUpRight />
-                          </Button>
-                        </article>
-                      ))}
+                            <p>
+                              {vehicle.cliente?.nome || "Nome não informado"}
+                              {vehicle.cliente?.telefone &&
+                                " · " + vehicle.cliente.telefone}
+                            </p>
+                            <div className={styles.lastVisit}>
+                              <Clock3 size={16} />
+                              <span>
+                                {vehicle.ultima_visita
+                                  ? `Última visita em ${displayDate(vehicle.ultima_visita.data)} · ${kmLabel(vehicle.ultima_visita.km)}`
+                                  : "Primeiro atendimento no histórico"}
+                                {vehicle.ultima_visita &&
+                                  vehicle.ultima_visita.itens.length > 0 && (
+                                    <small>
+                                      {vehicle.ultima_visita.itens
+                                        .map((item) => item.descricao)
+                                        .join(" · ")}
+                                    </small>
+                                  )}
+                              </span>
+                            </div>
+                            <Button
+                              size="sm"
+                              disabled={opening}
+                              onClick={() => void openVehicle(vehicle.id)}
+                            >
+                              Abrir veículo <ArrowUpRight size={15} />
+                            </Button>
+                          </article>
+                        ))}
+                      </div>
                     </>
                   )}
                 </div>
               )}
-            </>
+            </div>
           )}
-        </>
+        </div>
       )}
 
       {editor === "new" && (
@@ -615,7 +986,10 @@ export function ReceptionPanel({
           plate={
             view === "busca" && mode === "placa" && validPlate(term) ? term : ""
           }
-          onClose={() => setEditor(null)}
+          onClose={() => {
+            setEditor(null);
+            setPendingScheduled(null);
+          }}
           onSaved={savedVehicle}
         />
       )}
@@ -631,7 +1005,7 @@ export function ReceptionPanel({
       )}
       {(editor === "visit" || editor === "service") && selected && (
         <VisitEditor
-          key={editor}
+          key={`${editor}-${pendingScheduled?.id ?? "none"}`}
           vehicle={selected}
           completedService={editor === "service"}
           openVisitId={
@@ -640,8 +1014,12 @@ export function ReceptionPanel({
                   ?.id
               : undefined
           }
+          scheduledSeed={editor === "visit" ? pendingScheduled : null}
           warrantyItem={editor === "visit" ? warrantyItem : undefined}
-          onClose={() => setEditor(null)}
+          onClose={() => {
+            setEditor(null);
+            setPendingScheduled(null);
+          }}
           onSaved={savedVisit}
         />
       )}
